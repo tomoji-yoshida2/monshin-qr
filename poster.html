@@ -1,0 +1,3307 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>待合の掲示（問診QR）</title>
+<style>
+  body { margin:0; font-family: system-ui, "Yu Gothic UI", "Meiryo", sans-serif; color:#1d2733; background:#fff; }
+  .tool { max-width:720px; margin:0 auto; padding:16px; }
+  input { width:100%; font-size:16px; padding:8px 10px; border:1px solid #cfd6dd; border-radius:8px; }
+  button { font-size:16px; padding:10px 16px; margin-top:8px; border-radius:8px; border:1px solid #1769aa; background:#1769aa; color:#fff; cursor:pointer; }
+  .sheet { max-width:720px; margin:0 auto; padding:24px 16px; text-align:center; }
+  .sheet h1 { font-size:34px; margin:0 0 8px; }
+  .sheet p { font-size:20px; margin:6px 0; }
+  #qr svg { width:70%; max-width:420px; height:auto; }
+  .warn { color:#b3261e; font-size:14px; }
+  @media print { .tool { display:none; } .sheet { padding-top:40px; } }
+</style>
+</head>
+<body>
+<div class="tool">
+  <p>患者さん用の問診ページを置いた場所（URL）を入れてください。印刷すると下の部分だけが出ます。</p>
+  <input id="url" type="text" placeholder="https://..../patient.html">
+  <p>どの問診票を開くか：<select id="dept"><option value="">科を選ぶ画面（全科）</option></select>
+  　最初の言語：<select id="plang"></select></p>
+  <fieldset style="border:1px solid #cfd6dd;border-radius:8px"><legend>診察券番号のけた（決まりがある医療機関だけ）</legend>
+    <input id="cmin" type="number" min="1" max="16" placeholder="例 8" style="width:90px"> けた 〜
+    <input id="cmax" type="number" min="1" max="16" placeholder="同じなら空" style="width:110px"> けた
+    <label><input id="cpad" type="checkbox" style="width:auto"> 足りない分は頭に0を付ける（書かれていない0）</label>
+    <label><input id="calpha" type="checkbox" style="width:auto"> 英字も使う</label>
+  </fieldset>
+  <p class="warn" id="warn"></p>
+  <div id="lanbox" hidden style="border:1px dashed #999;border-radius:8px;padding:10px;margin:10px 0">
+    <b>試験用：タブレット（職員の端末役）はこの QR で開く</b>（印刷には出ません）
+    <div id="lanqr" style="width:180px"></div><div id="lanurl" style="font-size:13px;word-break:break-all"></div>
+  </div>
+  <button id="b-make">QRコードを作る</button>
+  <button id="b-print">印刷する</button>
+  <button id="b-png">QR を画像で保存</button>
+</div>
+<div class="sheet">
+  <h1 id="ph">問診票はスマホで</h1>
+  <p>カメラでこの QR コードを読み取ってください</p>
+  <div id="qr"></div>
+  <p>入力が終わると QR コードが出ます。<br>その画面を受付にお見せください。</p>
+  <p style="font-size:15px">入力した内容はスマホの中だけで扱い、インターネットには送りません。</p>
+</div>
+<script>
+/* ---- qrcode.js ---- */
+//---------------------------------------------------------------------
+//
+// QR Code Generator for JavaScript
+//
+// Copyright (c) 2009 Kazuhiko Arase
+//
+// URL: http://www.d-project.com/
+//
+// Licensed under the MIT license:
+//  http://www.opensource.org/licenses/mit-license.php
+//
+// The word 'QR Code' is registered trademark of
+// DENSO WAVE INCORPORATED
+//  http://www.denso-wave.com/qrcode/faqpatent-e.html
+//
+//---------------------------------------------------------------------
+
+var qrcode = function() {
+
+  //---------------------------------------------------------------------
+  // qrcode
+  //---------------------------------------------------------------------
+
+  /**
+   * qrcode
+   * @param typeNumber 1 to 40
+   * @param errorCorrectionLevel 'L','M','Q','H'
+   */
+  var qrcode = function(typeNumber, errorCorrectionLevel) {
+
+    var PAD0 = 0xEC;
+    var PAD1 = 0x11;
+
+    var _typeNumber = typeNumber;
+    var _errorCorrectionLevel = QRErrorCorrectionLevel[errorCorrectionLevel];
+    var _modules = null;
+    var _moduleCount = 0;
+    var _dataCache = null;
+    var _dataList = [];
+
+    var _this = {};
+
+    var makeImpl = function(test, maskPattern) {
+
+      _moduleCount = _typeNumber * 4 + 17;
+      _modules = function(moduleCount) {
+        var modules = new Array(moduleCount);
+        for (var row = 0; row < moduleCount; row += 1) {
+          modules[row] = new Array(moduleCount);
+          for (var col = 0; col < moduleCount; col += 1) {
+            modules[row][col] = null;
+          }
+        }
+        return modules;
+      }(_moduleCount);
+
+      setupPositionProbePattern(0, 0);
+      setupPositionProbePattern(_moduleCount - 7, 0);
+      setupPositionProbePattern(0, _moduleCount - 7);
+      setupPositionAdjustPattern();
+      setupTimingPattern();
+      setupTypeInfo(test, maskPattern);
+
+      if (_typeNumber >= 7) {
+        setupTypeNumber(test);
+      }
+
+      if (_dataCache == null) {
+        _dataCache = createData(_typeNumber, _errorCorrectionLevel, _dataList);
+      }
+
+      mapData(_dataCache, maskPattern);
+    };
+
+    var setupPositionProbePattern = function(row, col) {
+
+      for (var r = -1; r <= 7; r += 1) {
+
+        if (row + r <= -1 || _moduleCount <= row + r) continue;
+
+        for (var c = -1; c <= 7; c += 1) {
+
+          if (col + c <= -1 || _moduleCount <= col + c) continue;
+
+          if ( (0 <= r && r <= 6 && (c == 0 || c == 6) )
+              || (0 <= c && c <= 6 && (r == 0 || r == 6) )
+              || (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
+            _modules[row + r][col + c] = true;
+          } else {
+            _modules[row + r][col + c] = false;
+          }
+        }
+      }
+    };
+
+    var getBestMaskPattern = function() {
+
+      var minLostPoint = 0;
+      var pattern = 0;
+
+      for (var i = 0; i < 8; i += 1) {
+
+        makeImpl(true, i);
+
+        var lostPoint = QRUtil.getLostPoint(_this);
+
+        if (i == 0 || minLostPoint > lostPoint) {
+          minLostPoint = lostPoint;
+          pattern = i;
+        }
+      }
+
+      return pattern;
+    };
+
+    var setupTimingPattern = function() {
+
+      for (var r = 8; r < _moduleCount - 8; r += 1) {
+        if (_modules[r][6] != null) {
+          continue;
+        }
+        _modules[r][6] = (r % 2 == 0);
+      }
+
+      for (var c = 8; c < _moduleCount - 8; c += 1) {
+        if (_modules[6][c] != null) {
+          continue;
+        }
+        _modules[6][c] = (c % 2 == 0);
+      }
+    };
+
+    var setupPositionAdjustPattern = function() {
+
+      var pos = QRUtil.getPatternPosition(_typeNumber);
+
+      for (var i = 0; i < pos.length; i += 1) {
+
+        for (var j = 0; j < pos.length; j += 1) {
+
+          var row = pos[i];
+          var col = pos[j];
+
+          if (_modules[row][col] != null) {
+            continue;
+          }
+
+          for (var r = -2; r <= 2; r += 1) {
+
+            for (var c = -2; c <= 2; c += 1) {
+
+              if (r == -2 || r == 2 || c == -2 || c == 2
+                  || (r == 0 && c == 0) ) {
+                _modules[row + r][col + c] = true;
+              } else {
+                _modules[row + r][col + c] = false;
+              }
+            }
+          }
+        }
+      }
+    };
+
+    var setupTypeNumber = function(test) {
+
+      var bits = QRUtil.getBCHTypeNumber(_typeNumber);
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[Math.floor(i / 3)][i % 3 + _moduleCount - 8 - 3] = mod;
+      }
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[i % 3 + _moduleCount - 8 - 3][Math.floor(i / 3)] = mod;
+      }
+    };
+
+    var setupTypeInfo = function(test, maskPattern) {
+
+      var data = (_errorCorrectionLevel << 3) | maskPattern;
+      var bits = QRUtil.getBCHTypeInfo(data);
+
+      // vertical
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 6) {
+          _modules[i][8] = mod;
+        } else if (i < 8) {
+          _modules[i + 1][8] = mod;
+        } else {
+          _modules[_moduleCount - 15 + i][8] = mod;
+        }
+      }
+
+      // horizontal
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 8) {
+          _modules[8][_moduleCount - i - 1] = mod;
+        } else if (i < 9) {
+          _modules[8][15 - i - 1 + 1] = mod;
+        } else {
+          _modules[8][15 - i - 1] = mod;
+        }
+      }
+
+      // fixed module
+      _modules[_moduleCount - 8][8] = (!test);
+    };
+
+    var mapData = function(data, maskPattern) {
+
+      var inc = -1;
+      var row = _moduleCount - 1;
+      var bitIndex = 7;
+      var byteIndex = 0;
+      var maskFunc = QRUtil.getMaskFunction(maskPattern);
+
+      for (var col = _moduleCount - 1; col > 0; col -= 2) {
+
+        if (col == 6) col -= 1;
+
+        while (true) {
+
+          for (var c = 0; c < 2; c += 1) {
+
+            if (_modules[row][col - c] == null) {
+
+              var dark = false;
+
+              if (byteIndex < data.length) {
+                dark = ( ( (data[byteIndex] >>> bitIndex) & 1) == 1);
+              }
+
+              var mask = maskFunc(row, col - c);
+
+              if (mask) {
+                dark = !dark;
+              }
+
+              _modules[row][col - c] = dark;
+              bitIndex -= 1;
+
+              if (bitIndex == -1) {
+                byteIndex += 1;
+                bitIndex = 7;
+              }
+            }
+          }
+
+          row += inc;
+
+          if (row < 0 || _moduleCount <= row) {
+            row -= inc;
+            inc = -inc;
+            break;
+          }
+        }
+      }
+    };
+
+    var createBytes = function(buffer, rsBlocks) {
+
+      var offset = 0;
+
+      var maxDcCount = 0;
+      var maxEcCount = 0;
+
+      var dcdata = new Array(rsBlocks.length);
+      var ecdata = new Array(rsBlocks.length);
+
+      for (var r = 0; r < rsBlocks.length; r += 1) {
+
+        var dcCount = rsBlocks[r].dataCount;
+        var ecCount = rsBlocks[r].totalCount - dcCount;
+
+        maxDcCount = Math.max(maxDcCount, dcCount);
+        maxEcCount = Math.max(maxEcCount, ecCount);
+
+        dcdata[r] = new Array(dcCount);
+
+        for (var i = 0; i < dcdata[r].length; i += 1) {
+          dcdata[r][i] = 0xff & buffer.getBuffer()[i + offset];
+        }
+        offset += dcCount;
+
+        var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
+        var rawPoly = qrPolynomial(dcdata[r], rsPoly.getLength() - 1);
+
+        var modPoly = rawPoly.mod(rsPoly);
+        ecdata[r] = new Array(rsPoly.getLength() - 1);
+        for (var i = 0; i < ecdata[r].length; i += 1) {
+          var modIndex = i + modPoly.getLength() - ecdata[r].length;
+          ecdata[r][i] = (modIndex >= 0)? modPoly.getAt(modIndex) : 0;
+        }
+      }
+
+      var totalCodeCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalCodeCount += rsBlocks[i].totalCount;
+      }
+
+      var data = new Array(totalCodeCount);
+      var index = 0;
+
+      for (var i = 0; i < maxDcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < dcdata[r].length) {
+            data[index] = dcdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      for (var i = 0; i < maxEcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < ecdata[r].length) {
+            data[index] = ecdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      return data;
+    };
+
+    var createData = function(typeNumber, errorCorrectionLevel, dataList) {
+
+      var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectionLevel);
+
+      var buffer = qrBitBuffer();
+
+      for (var i = 0; i < dataList.length; i += 1) {
+        var data = dataList[i];
+        buffer.put(data.getMode(), 4);
+        buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+        data.write(buffer);
+      }
+
+      // calc num max data.
+      var totalDataCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalDataCount += rsBlocks[i].dataCount;
+      }
+
+      if (buffer.getLengthInBits() > totalDataCount * 8) {
+        throw 'code length overflow. ('
+          + buffer.getLengthInBits()
+          + '>'
+          + totalDataCount * 8
+          + ')';
+      }
+
+      // end code
+      if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
+        buffer.put(0, 4);
+      }
+
+      // padding
+      while (buffer.getLengthInBits() % 8 != 0) {
+        buffer.putBit(false);
+      }
+
+      // padding
+      while (true) {
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD0, 8);
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD1, 8);
+      }
+
+      return createBytes(buffer, rsBlocks);
+    };
+
+    _this.addData = function(data, mode) {
+
+      mode = mode || 'Byte';
+
+      var newData = null;
+
+      switch(mode) {
+      case 'Numeric' :
+        newData = qrNumber(data);
+        break;
+      case 'Alphanumeric' :
+        newData = qrAlphaNum(data);
+        break;
+      case 'Byte' :
+        newData = qr8BitByte(data);
+        break;
+      case 'Kanji' :
+        newData = qrKanji(data);
+        break;
+      default :
+        throw 'mode:' + mode;
+      }
+
+      _dataList.push(newData);
+      _dataCache = null;
+    };
+
+    _this.isDark = function(row, col) {
+      if (row < 0 || _moduleCount <= row || col < 0 || _moduleCount <= col) {
+        throw row + ',' + col;
+      }
+      return _modules[row][col];
+    };
+
+    _this.getModuleCount = function() {
+      return _moduleCount;
+    };
+
+    _this.make = function() {
+      if (_typeNumber < 1) {
+        var typeNumber = 1;
+
+        for (; typeNumber < 40; typeNumber++) {
+          var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, _errorCorrectionLevel);
+          var buffer = qrBitBuffer();
+
+          for (var i = 0; i < _dataList.length; i++) {
+            var data = _dataList[i];
+            buffer.put(data.getMode(), 4);
+            buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+            data.write(buffer);
+          }
+
+          var totalDataCount = 0;
+          for (var i = 0; i < rsBlocks.length; i++) {
+            totalDataCount += rsBlocks[i].dataCount;
+          }
+
+          if (buffer.getLengthInBits() <= totalDataCount * 8) {
+            break;
+          }
+        }
+
+        _typeNumber = typeNumber;
+      }
+
+      makeImpl(false, getBestMaskPattern() );
+    };
+
+    _this.createTableTag = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var qrHtml = '';
+
+      qrHtml += '<table style="';
+      qrHtml += ' border-width: 0px; border-style: none;';
+      qrHtml += ' border-collapse: collapse;';
+      qrHtml += ' padding: 0px; margin: ' + margin + 'px;';
+      qrHtml += '">';
+      qrHtml += '<tbody>';
+
+      for (var r = 0; r < _this.getModuleCount(); r += 1) {
+
+        qrHtml += '<tr>';
+
+        for (var c = 0; c < _this.getModuleCount(); c += 1) {
+          qrHtml += '<td style="';
+          qrHtml += ' border-width: 0px; border-style: none;';
+          qrHtml += ' border-collapse: collapse;';
+          qrHtml += ' padding: 0px; margin: 0px;';
+          qrHtml += ' width: ' + cellSize + 'px;';
+          qrHtml += ' height: ' + cellSize + 'px;';
+          qrHtml += ' background-color: ';
+          qrHtml += _this.isDark(r, c)? '#000000' : '#ffffff';
+          qrHtml += ';';
+          qrHtml += '"/>';
+        }
+
+        qrHtml += '</tr>';
+      }
+
+      qrHtml += '</tbody>';
+      qrHtml += '</table>';
+
+      return qrHtml;
+    };
+
+    _this.createSvgTag = function(cellSize, margin, alt, title) {
+
+      var opts = {};
+      if (typeof arguments[0] == 'object') {
+        // Called by options.
+        opts = arguments[0];
+        // overwrite cellSize and margin.
+        cellSize = opts.cellSize;
+        margin = opts.margin;
+        alt = opts.alt;
+        title = opts.title;
+      }
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      // Compose alt property surrogate
+      alt = (typeof alt === 'string') ? {text: alt} : alt || {};
+      alt.text = alt.text || null;
+      alt.id = (alt.text) ? alt.id || 'qrcode-description' : null;
+
+      // Compose title property surrogate
+      title = (typeof title === 'string') ? {text: title} : title || {};
+      title.text = title.text || null;
+      title.id = (title.text) ? title.id || 'qrcode-title' : null;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var c, mc, r, mr, qrSvg='', rect;
+
+      rect = 'l' + cellSize + ',0 0,' + cellSize +
+        ' -' + cellSize + ',0 0,-' + cellSize + 'z ';
+
+      qrSvg += '<svg version="1.1" xmlns="http://www.w3.org/2000/svg"';
+      qrSvg += !opts.scalable ? ' width="' + size + 'px" height="' + size + 'px"' : '';
+      qrSvg += ' viewBox="0 0 ' + size + ' ' + size + '" ';
+      qrSvg += ' preserveAspectRatio="xMinYMin meet"';
+      qrSvg += (title.text || alt.text) ? ' role="img" aria-labelledby="' +
+          escapeXml([title.id, alt.id].join(' ').trim() ) + '"' : '';
+      qrSvg += '>';
+      qrSvg += (title.text) ? '<title id="' + escapeXml(title.id) + '">' +
+          escapeXml(title.text) + '</title>' : '';
+      qrSvg += (alt.text) ? '<description id="' + escapeXml(alt.id) + '">' +
+          escapeXml(alt.text) + '</description>' : '';
+      qrSvg += '<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>';
+      qrSvg += '<path d="';
+
+      for (r = 0; r < _this.getModuleCount(); r += 1) {
+        mr = r * cellSize + margin;
+        for (c = 0; c < _this.getModuleCount(); c += 1) {
+          if (_this.isDark(r, c) ) {
+            mc = c*cellSize+margin;
+            qrSvg += 'M' + mc + ',' + mr + rect;
+          }
+        }
+      }
+
+      qrSvg += '" stroke="transparent" fill="black"/>';
+      qrSvg += '</svg>';
+
+      return qrSvg;
+    };
+
+    _this.createDataURL = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      return createDataURL(size, size, function(x, y) {
+        if (min <= x && x < max && min <= y && y < max) {
+          var c = Math.floor( (x - min) / cellSize);
+          var r = Math.floor( (y - min) / cellSize);
+          return _this.isDark(r, c)? 0 : 1;
+        } else {
+          return 1;
+        }
+      } );
+    };
+
+    _this.createImgTag = function(cellSize, margin, alt) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+
+      var img = '';
+      img += '<img';
+      img += '\u0020src="';
+      img += _this.createDataURL(cellSize, margin);
+      img += '"';
+      img += '\u0020width="';
+      img += size;
+      img += '"';
+      img += '\u0020height="';
+      img += size;
+      img += '"';
+      if (alt) {
+        img += '\u0020alt="';
+        img += escapeXml(alt);
+        img += '"';
+      }
+      img += '/>';
+
+      return img;
+    };
+
+    var escapeXml = function(s) {
+      var escaped = '';
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charAt(i);
+        switch(c) {
+        case '<': escaped += '&lt;'; break;
+        case '>': escaped += '&gt;'; break;
+        case '&': escaped += '&amp;'; break;
+        case '"': escaped += '&quot;'; break;
+        default : escaped += c; break;
+        }
+      }
+      return escaped;
+    };
+
+    var _createHalfASCII = function(margin) {
+      var cellSize = 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r1, r2, p;
+
+      var blocks = {
+        '██': '█',
+        '█ ': '▀',
+        ' █': '▄',
+        '  ': ' '
+      };
+
+      var blocksLastLineNoMargin = {
+        '██': '▀',
+        '█ ': '▀',
+        ' █': ' ',
+        '  ': ' '
+      };
+
+      var ascii = '';
+      for (y = 0; y < size; y += 2) {
+        r1 = Math.floor((y - min) / cellSize);
+        r2 = Math.floor((y + 1 - min) / cellSize);
+        for (x = 0; x < size; x += 1) {
+          p = '█';
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r1, Math.floor((x - min) / cellSize))) {
+            p = ' ';
+          }
+
+          if (min <= x && x < max && min <= y+1 && y+1 < max && _this.isDark(r2, Math.floor((x - min) / cellSize))) {
+            p += ' ';
+          }
+          else {
+            p += '█';
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          ascii += (margin < 1 && y+1 >= max) ? blocksLastLineNoMargin[p] : blocks[p];
+        }
+
+        ascii += '\n';
+      }
+
+      if (size % 2 && margin > 0) {
+        return ascii.substring(0, ascii.length - size - 1) + Array(size+1).join('▀');
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.createASCII = function(cellSize, margin) {
+      cellSize = cellSize || 1;
+
+      if (cellSize < 2) {
+        return _createHalfASCII(margin);
+      }
+
+      cellSize -= 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r, p;
+
+      var white = Array(cellSize+1).join('██');
+      var black = Array(cellSize+1).join('  ');
+
+      var ascii = '';
+      var line = '';
+      for (y = 0; y < size; y += 1) {
+        r = Math.floor( (y - min) / cellSize);
+        line = '';
+        for (x = 0; x < size; x += 1) {
+          p = 1;
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r, Math.floor((x - min) / cellSize))) {
+            p = 0;
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          line += p ? white : black;
+        }
+
+        for (r = 0; r < cellSize; r += 1) {
+          ascii += line + '\n';
+        }
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.renderTo2dContext = function(context, cellSize) {
+      cellSize = cellSize || 2;
+      var length = _this.getModuleCount();
+      for (var row = 0; row < length; row++) {
+        for (var col = 0; col < length; col++) {
+          context.fillStyle = _this.isDark(row, col) ? 'black' : 'white';
+          context.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
+        }
+      }
+    }
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrcode.stringToBytes
+  //---------------------------------------------------------------------
+
+  qrcode.stringToBytesFuncs = {
+    'default' : function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        bytes.push(c & 0xff);
+      }
+      return bytes;
+    }
+  };
+
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs['default'];
+
+  //---------------------------------------------------------------------
+  // qrcode.createStringToBytes
+  //---------------------------------------------------------------------
+
+  /**
+   * @param unicodeData base64 string of byte array.
+   * [16bit Unicode],[16bit Bytes], ...
+   * @param numChars
+   */
+  qrcode.createStringToBytes = function(unicodeData, numChars) {
+
+    // create conversion map.
+
+    var unicodeMap = function() {
+
+      var bin = base64DecodeInputStream(unicodeData);
+      var read = function() {
+        var b = bin.read();
+        if (b == -1) throw 'eof';
+        return b;
+      };
+
+      var count = 0;
+      var unicodeMap = {};
+      while (true) {
+        var b0 = bin.read();
+        if (b0 == -1) break;
+        var b1 = read();
+        var b2 = read();
+        var b3 = read();
+        var k = String.fromCharCode( (b0 << 8) | b1);
+        var v = (b2 << 8) | b3;
+        unicodeMap[k] = v;
+        count += 1;
+      }
+      if (count != numChars) {
+        throw count + ' != ' + numChars;
+      }
+
+      return unicodeMap;
+    }();
+
+    var unknownChar = '?'.charCodeAt(0);
+
+    return function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        if (c < 128) {
+          bytes.push(c);
+        } else {
+          var b = unicodeMap[s.charAt(i)];
+          if (typeof b == 'number') {
+            if ( (b & 0xff) == b) {
+              // 1byte
+              bytes.push(b);
+            } else {
+              // 2bytes
+              bytes.push(b >>> 8);
+              bytes.push(b & 0xff);
+            }
+          } else {
+            bytes.push(unknownChar);
+          }
+        }
+      }
+      return bytes;
+    };
+  };
+
+  //---------------------------------------------------------------------
+  // QRMode
+  //---------------------------------------------------------------------
+
+  var QRMode = {
+    MODE_NUMBER :    1 << 0,
+    MODE_ALPHA_NUM : 1 << 1,
+    MODE_8BIT_BYTE : 1 << 2,
+    MODE_KANJI :     1 << 3
+  };
+
+  //---------------------------------------------------------------------
+  // QRErrorCorrectionLevel
+  //---------------------------------------------------------------------
+
+  var QRErrorCorrectionLevel = {
+    L : 1,
+    M : 0,
+    Q : 3,
+    H : 2
+  };
+
+  //---------------------------------------------------------------------
+  // QRMaskPattern
+  //---------------------------------------------------------------------
+
+  var QRMaskPattern = {
+    PATTERN000 : 0,
+    PATTERN001 : 1,
+    PATTERN010 : 2,
+    PATTERN011 : 3,
+    PATTERN100 : 4,
+    PATTERN101 : 5,
+    PATTERN110 : 6,
+    PATTERN111 : 7
+  };
+
+  //---------------------------------------------------------------------
+  // QRUtil
+  //---------------------------------------------------------------------
+
+  var QRUtil = function() {
+
+    var PATTERN_POSITION_TABLE = [
+      [],
+      [6, 18],
+      [6, 22],
+      [6, 26],
+      [6, 30],
+      [6, 34],
+      [6, 22, 38],
+      [6, 24, 42],
+      [6, 26, 46],
+      [6, 28, 50],
+      [6, 30, 54],
+      [6, 32, 58],
+      [6, 34, 62],
+      [6, 26, 46, 66],
+      [6, 26, 48, 70],
+      [6, 26, 50, 74],
+      [6, 30, 54, 78],
+      [6, 30, 56, 82],
+      [6, 30, 58, 86],
+      [6, 34, 62, 90],
+      [6, 28, 50, 72, 94],
+      [6, 26, 50, 74, 98],
+      [6, 30, 54, 78, 102],
+      [6, 28, 54, 80, 106],
+      [6, 32, 58, 84, 110],
+      [6, 30, 58, 86, 114],
+      [6, 34, 62, 90, 118],
+      [6, 26, 50, 74, 98, 122],
+      [6, 30, 54, 78, 102, 126],
+      [6, 26, 52, 78, 104, 130],
+      [6, 30, 56, 82, 108, 134],
+      [6, 34, 60, 86, 112, 138],
+      [6, 30, 58, 86, 114, 142],
+      [6, 34, 62, 90, 118, 146],
+      [6, 30, 54, 78, 102, 126, 150],
+      [6, 24, 50, 76, 102, 128, 154],
+      [6, 28, 54, 80, 106, 132, 158],
+      [6, 32, 58, 84, 110, 136, 162],
+      [6, 26, 54, 82, 110, 138, 166],
+      [6, 30, 58, 86, 114, 142, 170]
+    ];
+    var G15 = (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0);
+    var G18 = (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0);
+    var G15_MASK = (1 << 14) | (1 << 12) | (1 << 10) | (1 << 4) | (1 << 1);
+
+    var _this = {};
+
+    var getBCHDigit = function(data) {
+      var digit = 0;
+      while (data != 0) {
+        digit += 1;
+        data >>>= 1;
+      }
+      return digit;
+    };
+
+    _this.getBCHTypeInfo = function(data) {
+      var d = data << 10;
+      while (getBCHDigit(d) - getBCHDigit(G15) >= 0) {
+        d ^= (G15 << (getBCHDigit(d) - getBCHDigit(G15) ) );
+      }
+      return ( (data << 10) | d) ^ G15_MASK;
+    };
+
+    _this.getBCHTypeNumber = function(data) {
+      var d = data << 12;
+      while (getBCHDigit(d) - getBCHDigit(G18) >= 0) {
+        d ^= (G18 << (getBCHDigit(d) - getBCHDigit(G18) ) );
+      }
+      return (data << 12) | d;
+    };
+
+    _this.getPatternPosition = function(typeNumber) {
+      return PATTERN_POSITION_TABLE[typeNumber - 1];
+    };
+
+    _this.getMaskFunction = function(maskPattern) {
+
+      switch (maskPattern) {
+
+      case QRMaskPattern.PATTERN000 :
+        return function(i, j) { return (i + j) % 2 == 0; };
+      case QRMaskPattern.PATTERN001 :
+        return function(i, j) { return i % 2 == 0; };
+      case QRMaskPattern.PATTERN010 :
+        return function(i, j) { return j % 3 == 0; };
+      case QRMaskPattern.PATTERN011 :
+        return function(i, j) { return (i + j) % 3 == 0; };
+      case QRMaskPattern.PATTERN100 :
+        return function(i, j) { return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 == 0; };
+      case QRMaskPattern.PATTERN101 :
+        return function(i, j) { return (i * j) % 2 + (i * j) % 3 == 0; };
+      case QRMaskPattern.PATTERN110 :
+        return function(i, j) { return ( (i * j) % 2 + (i * j) % 3) % 2 == 0; };
+      case QRMaskPattern.PATTERN111 :
+        return function(i, j) { return ( (i * j) % 3 + (i + j) % 2) % 2 == 0; };
+
+      default :
+        throw 'bad maskPattern:' + maskPattern;
+      }
+    };
+
+    _this.getErrorCorrectPolynomial = function(errorCorrectLength) {
+      var a = qrPolynomial([1], 0);
+      for (var i = 0; i < errorCorrectLength; i += 1) {
+        a = a.multiply(qrPolynomial([1, QRMath.gexp(i)], 0) );
+      }
+      return a;
+    };
+
+    _this.getLengthInBits = function(mode, type) {
+
+      if (1 <= type && type < 10) {
+
+        // 1 - 9
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 10;
+        case QRMode.MODE_ALPHA_NUM : return 9;
+        case QRMode.MODE_8BIT_BYTE : return 8;
+        case QRMode.MODE_KANJI     : return 8;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 27) {
+
+        // 10 - 26
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 12;
+        case QRMode.MODE_ALPHA_NUM : return 11;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 10;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 41) {
+
+        // 27 - 40
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 14;
+        case QRMode.MODE_ALPHA_NUM : return 13;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 12;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else {
+        throw 'type:' + type;
+      }
+    };
+
+    _this.getLostPoint = function(qrcode) {
+
+      var moduleCount = qrcode.getModuleCount();
+
+      var lostPoint = 0;
+
+      // LEVEL1
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount; col += 1) {
+
+          var sameCount = 0;
+          var dark = qrcode.isDark(row, col);
+
+          for (var r = -1; r <= 1; r += 1) {
+
+            if (row + r < 0 || moduleCount <= row + r) {
+              continue;
+            }
+
+            for (var c = -1; c <= 1; c += 1) {
+
+              if (col + c < 0 || moduleCount <= col + c) {
+                continue;
+              }
+
+              if (r == 0 && c == 0) {
+                continue;
+              }
+
+              if (dark == qrcode.isDark(row + r, col + c) ) {
+                sameCount += 1;
+              }
+            }
+          }
+
+          if (sameCount > 5) {
+            lostPoint += (3 + sameCount - 5);
+          }
+        }
+      };
+
+      // LEVEL2
+
+      for (var row = 0; row < moduleCount - 1; row += 1) {
+        for (var col = 0; col < moduleCount - 1; col += 1) {
+          var count = 0;
+          if (qrcode.isDark(row, col) ) count += 1;
+          if (qrcode.isDark(row + 1, col) ) count += 1;
+          if (qrcode.isDark(row, col + 1) ) count += 1;
+          if (qrcode.isDark(row + 1, col + 1) ) count += 1;
+          if (count == 0 || count == 4) {
+            lostPoint += 3;
+          }
+        }
+      }
+
+      // LEVEL3
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount - 6; col += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row, col + 1)
+              &&  qrcode.isDark(row, col + 2)
+              &&  qrcode.isDark(row, col + 3)
+              &&  qrcode.isDark(row, col + 4)
+              && !qrcode.isDark(row, col + 5)
+              &&  qrcode.isDark(row, col + 6) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount - 6; row += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row + 1, col)
+              &&  qrcode.isDark(row + 2, col)
+              &&  qrcode.isDark(row + 3, col)
+              &&  qrcode.isDark(row + 4, col)
+              && !qrcode.isDark(row + 5, col)
+              &&  qrcode.isDark(row + 6, col) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      // LEVEL4
+
+      var darkCount = 0;
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount; row += 1) {
+          if (qrcode.isDark(row, col) ) {
+            darkCount += 1;
+          }
+        }
+      }
+
+      var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
+      lostPoint += ratio * 10;
+
+      return lostPoint;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // QRMath
+  //---------------------------------------------------------------------
+
+  var QRMath = function() {
+
+    var EXP_TABLE = new Array(256);
+    var LOG_TABLE = new Array(256);
+
+    // initialize tables
+    for (var i = 0; i < 8; i += 1) {
+      EXP_TABLE[i] = 1 << i;
+    }
+    for (var i = 8; i < 256; i += 1) {
+      EXP_TABLE[i] = EXP_TABLE[i - 4]
+        ^ EXP_TABLE[i - 5]
+        ^ EXP_TABLE[i - 6]
+        ^ EXP_TABLE[i - 8];
+    }
+    for (var i = 0; i < 255; i += 1) {
+      LOG_TABLE[EXP_TABLE[i] ] = i;
+    }
+
+    var _this = {};
+
+    _this.glog = function(n) {
+
+      if (n < 1) {
+        throw 'glog(' + n + ')';
+      }
+
+      return LOG_TABLE[n];
+    };
+
+    _this.gexp = function(n) {
+
+      while (n < 0) {
+        n += 255;
+      }
+
+      while (n >= 256) {
+        n -= 255;
+      }
+
+      return EXP_TABLE[n];
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrPolynomial
+  //---------------------------------------------------------------------
+
+  function qrPolynomial(num, shift) {
+
+    if (typeof num.length == 'undefined') {
+      throw num.length + '/' + shift;
+    }
+
+    var _num = function() {
+      var offset = 0;
+      while (offset < num.length && num[offset] == 0) {
+        offset += 1;
+      }
+      var _num = new Array(num.length - offset + shift);
+      for (var i = 0; i < num.length - offset; i += 1) {
+        _num[i] = num[i + offset];
+      }
+      return _num;
+    }();
+
+    var _this = {};
+
+    _this.getAt = function(index) {
+      return _num[index];
+    };
+
+    _this.getLength = function() {
+      return _num.length;
+    };
+
+    _this.multiply = function(e) {
+
+      var num = new Array(_this.getLength() + e.getLength() - 1);
+
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        for (var j = 0; j < e.getLength(); j += 1) {
+          num[i + j] ^= QRMath.gexp(QRMath.glog(_this.getAt(i) ) + QRMath.glog(e.getAt(j) ) );
+        }
+      }
+
+      return qrPolynomial(num, 0);
+    };
+
+    _this.mod = function(e) {
+
+      if (_this.getLength() - e.getLength() < 0) {
+        return _this;
+      }
+
+      var ratio = QRMath.glog(_this.getAt(0) ) - QRMath.glog(e.getAt(0) );
+
+      var num = new Array(_this.getLength() );
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        num[i] = _this.getAt(i);
+      }
+
+      for (var i = 0; i < e.getLength(); i += 1) {
+        num[i] ^= QRMath.gexp(QRMath.glog(e.getAt(i) ) + ratio);
+      }
+
+      // recursive call
+      return qrPolynomial(num, 0).mod(e);
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // QRRSBlock
+  //---------------------------------------------------------------------
+
+  var QRRSBlock = function() {
+
+    var RS_BLOCK_TABLE = [
+
+      // L
+      // M
+      // Q
+      // H
+
+      // 1
+      [1, 26, 19],
+      [1, 26, 16],
+      [1, 26, 13],
+      [1, 26, 9],
+
+      // 2
+      [1, 44, 34],
+      [1, 44, 28],
+      [1, 44, 22],
+      [1, 44, 16],
+
+      // 3
+      [1, 70, 55],
+      [1, 70, 44],
+      [2, 35, 17],
+      [2, 35, 13],
+
+      // 4
+      [1, 100, 80],
+      [2, 50, 32],
+      [2, 50, 24],
+      [4, 25, 9],
+
+      // 5
+      [1, 134, 108],
+      [2, 67, 43],
+      [2, 33, 15, 2, 34, 16],
+      [2, 33, 11, 2, 34, 12],
+
+      // 6
+      [2, 86, 68],
+      [4, 43, 27],
+      [4, 43, 19],
+      [4, 43, 15],
+
+      // 7
+      [2, 98, 78],
+      [4, 49, 31],
+      [2, 32, 14, 4, 33, 15],
+      [4, 39, 13, 1, 40, 14],
+
+      // 8
+      [2, 121, 97],
+      [2, 60, 38, 2, 61, 39],
+      [4, 40, 18, 2, 41, 19],
+      [4, 40, 14, 2, 41, 15],
+
+      // 9
+      [2, 146, 116],
+      [3, 58, 36, 2, 59, 37],
+      [4, 36, 16, 4, 37, 17],
+      [4, 36, 12, 4, 37, 13],
+
+      // 10
+      [2, 86, 68, 2, 87, 69],
+      [4, 69, 43, 1, 70, 44],
+      [6, 43, 19, 2, 44, 20],
+      [6, 43, 15, 2, 44, 16],
+
+      // 11
+      [4, 101, 81],
+      [1, 80, 50, 4, 81, 51],
+      [4, 50, 22, 4, 51, 23],
+      [3, 36, 12, 8, 37, 13],
+
+      // 12
+      [2, 116, 92, 2, 117, 93],
+      [6, 58, 36, 2, 59, 37],
+      [4, 46, 20, 6, 47, 21],
+      [7, 42, 14, 4, 43, 15],
+
+      // 13
+      [4, 133, 107],
+      [8, 59, 37, 1, 60, 38],
+      [8, 44, 20, 4, 45, 21],
+      [12, 33, 11, 4, 34, 12],
+
+      // 14
+      [3, 145, 115, 1, 146, 116],
+      [4, 64, 40, 5, 65, 41],
+      [11, 36, 16, 5, 37, 17],
+      [11, 36, 12, 5, 37, 13],
+
+      // 15
+      [5, 109, 87, 1, 110, 88],
+      [5, 65, 41, 5, 66, 42],
+      [5, 54, 24, 7, 55, 25],
+      [11, 36, 12, 7, 37, 13],
+
+      // 16
+      [5, 122, 98, 1, 123, 99],
+      [7, 73, 45, 3, 74, 46],
+      [15, 43, 19, 2, 44, 20],
+      [3, 45, 15, 13, 46, 16],
+
+      // 17
+      [1, 135, 107, 5, 136, 108],
+      [10, 74, 46, 1, 75, 47],
+      [1, 50, 22, 15, 51, 23],
+      [2, 42, 14, 17, 43, 15],
+
+      // 18
+      [5, 150, 120, 1, 151, 121],
+      [9, 69, 43, 4, 70, 44],
+      [17, 50, 22, 1, 51, 23],
+      [2, 42, 14, 19, 43, 15],
+
+      // 19
+      [3, 141, 113, 4, 142, 114],
+      [3, 70, 44, 11, 71, 45],
+      [17, 47, 21, 4, 48, 22],
+      [9, 39, 13, 16, 40, 14],
+
+      // 20
+      [3, 135, 107, 5, 136, 108],
+      [3, 67, 41, 13, 68, 42],
+      [15, 54, 24, 5, 55, 25],
+      [15, 43, 15, 10, 44, 16],
+
+      // 21
+      [4, 144, 116, 4, 145, 117],
+      [17, 68, 42],
+      [17, 50, 22, 6, 51, 23],
+      [19, 46, 16, 6, 47, 17],
+
+      // 22
+      [2, 139, 111, 7, 140, 112],
+      [17, 74, 46],
+      [7, 54, 24, 16, 55, 25],
+      [34, 37, 13],
+
+      // 23
+      [4, 151, 121, 5, 152, 122],
+      [4, 75, 47, 14, 76, 48],
+      [11, 54, 24, 14, 55, 25],
+      [16, 45, 15, 14, 46, 16],
+
+      // 24
+      [6, 147, 117, 4, 148, 118],
+      [6, 73, 45, 14, 74, 46],
+      [11, 54, 24, 16, 55, 25],
+      [30, 46, 16, 2, 47, 17],
+
+      // 25
+      [8, 132, 106, 4, 133, 107],
+      [8, 75, 47, 13, 76, 48],
+      [7, 54, 24, 22, 55, 25],
+      [22, 45, 15, 13, 46, 16],
+
+      // 26
+      [10, 142, 114, 2, 143, 115],
+      [19, 74, 46, 4, 75, 47],
+      [28, 50, 22, 6, 51, 23],
+      [33, 46, 16, 4, 47, 17],
+
+      // 27
+      [8, 152, 122, 4, 153, 123],
+      [22, 73, 45, 3, 74, 46],
+      [8, 53, 23, 26, 54, 24],
+      [12, 45, 15, 28, 46, 16],
+
+      // 28
+      [3, 147, 117, 10, 148, 118],
+      [3, 73, 45, 23, 74, 46],
+      [4, 54, 24, 31, 55, 25],
+      [11, 45, 15, 31, 46, 16],
+
+      // 29
+      [7, 146, 116, 7, 147, 117],
+      [21, 73, 45, 7, 74, 46],
+      [1, 53, 23, 37, 54, 24],
+      [19, 45, 15, 26, 46, 16],
+
+      // 30
+      [5, 145, 115, 10, 146, 116],
+      [19, 75, 47, 10, 76, 48],
+      [15, 54, 24, 25, 55, 25],
+      [23, 45, 15, 25, 46, 16],
+
+      // 31
+      [13, 145, 115, 3, 146, 116],
+      [2, 74, 46, 29, 75, 47],
+      [42, 54, 24, 1, 55, 25],
+      [23, 45, 15, 28, 46, 16],
+
+      // 32
+      [17, 145, 115],
+      [10, 74, 46, 23, 75, 47],
+      [10, 54, 24, 35, 55, 25],
+      [19, 45, 15, 35, 46, 16],
+
+      // 33
+      [17, 145, 115, 1, 146, 116],
+      [14, 74, 46, 21, 75, 47],
+      [29, 54, 24, 19, 55, 25],
+      [11, 45, 15, 46, 46, 16],
+
+      // 34
+      [13, 145, 115, 6, 146, 116],
+      [14, 74, 46, 23, 75, 47],
+      [44, 54, 24, 7, 55, 25],
+      [59, 46, 16, 1, 47, 17],
+
+      // 35
+      [12, 151, 121, 7, 152, 122],
+      [12, 75, 47, 26, 76, 48],
+      [39, 54, 24, 14, 55, 25],
+      [22, 45, 15, 41, 46, 16],
+
+      // 36
+      [6, 151, 121, 14, 152, 122],
+      [6, 75, 47, 34, 76, 48],
+      [46, 54, 24, 10, 55, 25],
+      [2, 45, 15, 64, 46, 16],
+
+      // 37
+      [17, 152, 122, 4, 153, 123],
+      [29, 74, 46, 14, 75, 47],
+      [49, 54, 24, 10, 55, 25],
+      [24, 45, 15, 46, 46, 16],
+
+      // 38
+      [4, 152, 122, 18, 153, 123],
+      [13, 74, 46, 32, 75, 47],
+      [48, 54, 24, 14, 55, 25],
+      [42, 45, 15, 32, 46, 16],
+
+      // 39
+      [20, 147, 117, 4, 148, 118],
+      [40, 75, 47, 7, 76, 48],
+      [43, 54, 24, 22, 55, 25],
+      [10, 45, 15, 67, 46, 16],
+
+      // 40
+      [19, 148, 118, 6, 149, 119],
+      [18, 75, 47, 31, 76, 48],
+      [34, 54, 24, 34, 55, 25],
+      [20, 45, 15, 61, 46, 16]
+    ];
+
+    var qrRSBlock = function(totalCount, dataCount) {
+      var _this = {};
+      _this.totalCount = totalCount;
+      _this.dataCount = dataCount;
+      return _this;
+    };
+
+    var _this = {};
+
+    var getRsBlockTable = function(typeNumber, errorCorrectionLevel) {
+
+      switch(errorCorrectionLevel) {
+      case QRErrorCorrectionLevel.L :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
+      case QRErrorCorrectionLevel.M :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
+      case QRErrorCorrectionLevel.Q :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
+      case QRErrorCorrectionLevel.H :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
+      default :
+        return undefined;
+      }
+    };
+
+    _this.getRSBlocks = function(typeNumber, errorCorrectionLevel) {
+
+      var rsBlock = getRsBlockTable(typeNumber, errorCorrectionLevel);
+
+      if (typeof rsBlock == 'undefined') {
+        throw 'bad rs block @ typeNumber:' + typeNumber +
+            '/errorCorrectionLevel:' + errorCorrectionLevel;
+      }
+
+      var length = rsBlock.length / 3;
+
+      var list = [];
+
+      for (var i = 0; i < length; i += 1) {
+
+        var count = rsBlock[i * 3 + 0];
+        var totalCount = rsBlock[i * 3 + 1];
+        var dataCount = rsBlock[i * 3 + 2];
+
+        for (var j = 0; j < count; j += 1) {
+          list.push(qrRSBlock(totalCount, dataCount) );
+        }
+      }
+
+      return list;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrBitBuffer
+  //---------------------------------------------------------------------
+
+  var qrBitBuffer = function() {
+
+    var _buffer = [];
+    var _length = 0;
+
+    var _this = {};
+
+    _this.getBuffer = function() {
+      return _buffer;
+    };
+
+    _this.getAt = function(index) {
+      var bufIndex = Math.floor(index / 8);
+      return ( (_buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+    };
+
+    _this.put = function(num, length) {
+      for (var i = 0; i < length; i += 1) {
+        _this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+      }
+    };
+
+    _this.getLengthInBits = function() {
+      return _length;
+    };
+
+    _this.putBit = function(bit) {
+
+      var bufIndex = Math.floor(_length / 8);
+      if (_buffer.length <= bufIndex) {
+        _buffer.push(0);
+      }
+
+      if (bit) {
+        _buffer[bufIndex] |= (0x80 >>> (_length % 8) );
+      }
+
+      _length += 1;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrNumber
+  //---------------------------------------------------------------------
+
+  var qrNumber = function(data) {
+
+    var _mode = QRMode.MODE_NUMBER;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _data;
+
+      var i = 0;
+
+      while (i + 2 < data.length) {
+        buffer.put(strToNum(data.substring(i, i + 3) ), 10);
+        i += 3;
+      }
+
+      if (i < data.length) {
+        if (data.length - i == 1) {
+          buffer.put(strToNum(data.substring(i, i + 1) ), 4);
+        } else if (data.length - i == 2) {
+          buffer.put(strToNum(data.substring(i, i + 2) ), 7);
+        }
+      }
+    };
+
+    var strToNum = function(s) {
+      var num = 0;
+      for (var i = 0; i < s.length; i += 1) {
+        num = num * 10 + chatToNum(s.charAt(i) );
+      }
+      return num;
+    };
+
+    var chatToNum = function(c) {
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      }
+      throw 'illegal char :' + c;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrAlphaNum
+  //---------------------------------------------------------------------
+
+  var qrAlphaNum = function(data) {
+
+    var _mode = QRMode.MODE_ALPHA_NUM;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var s = _data;
+
+      var i = 0;
+
+      while (i + 1 < s.length) {
+        buffer.put(
+          getCode(s.charAt(i) ) * 45 +
+          getCode(s.charAt(i + 1) ), 11);
+        i += 2;
+      }
+
+      if (i < s.length) {
+        buffer.put(getCode(s.charAt(i) ), 6);
+      }
+    };
+
+    var getCode = function(c) {
+
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      } else if ('A' <= c && c <= 'Z') {
+        return c.charCodeAt(0) - 'A'.charCodeAt(0) + 10;
+      } else {
+        switch (c) {
+        case ' ' : return 36;
+        case '$' : return 37;
+        case '%' : return 38;
+        case '*' : return 39;
+        case '+' : return 40;
+        case '-' : return 41;
+        case '.' : return 42;
+        case '/' : return 43;
+        case ':' : return 44;
+        default :
+          throw 'illegal char :' + c;
+        }
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qr8BitByte
+  //---------------------------------------------------------------------
+
+  var qr8BitByte = function(data) {
+
+    var _mode = QRMode.MODE_8BIT_BYTE;
+    var _data = data;
+    var _bytes = qrcode.stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _bytes.length;
+    };
+
+    _this.write = function(buffer) {
+      for (var i = 0; i < _bytes.length; i += 1) {
+        buffer.put(_bytes[i], 8);
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrKanji
+  //---------------------------------------------------------------------
+
+  var qrKanji = function(data) {
+
+    var _mode = QRMode.MODE_KANJI;
+    var _data = data;
+
+    var stringToBytes = qrcode.stringToBytesFuncs['SJIS'];
+    if (!stringToBytes) {
+      throw 'sjis not supported.';
+    }
+    !function(c, code) {
+      // self test for sjis support.
+      var test = stringToBytes(c);
+      if (test.length != 2 || ( (test[0] << 8) | test[1]) != code) {
+        throw 'sjis not supported.';
+      }
+    }('\u53cb', 0x9746);
+
+    var _bytes = stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return ~~(_bytes.length / 2);
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _bytes;
+
+      var i = 0;
+
+      while (i + 1 < data.length) {
+
+        var c = ( (0xff & data[i]) << 8) | (0xff & data[i + 1]);
+
+        if (0x8140 <= c && c <= 0x9FFC) {
+          c -= 0x8140;
+        } else if (0xE040 <= c && c <= 0xEBBF) {
+          c -= 0xC140;
+        } else {
+          throw 'illegal char at ' + (i + 1) + '/' + c;
+        }
+
+        c = ( (c >>> 8) & 0xff) * 0xC0 + (c & 0xff);
+
+        buffer.put(c, 13);
+
+        i += 2;
+      }
+
+      if (i < data.length) {
+        throw 'illegal char at ' + (i + 1);
+      }
+    };
+
+    return _this;
+  };
+
+  //=====================================================================
+  // GIF Support etc.
+  //
+
+  //---------------------------------------------------------------------
+  // byteArrayOutputStream
+  //---------------------------------------------------------------------
+
+  var byteArrayOutputStream = function() {
+
+    var _bytes = [];
+
+    var _this = {};
+
+    _this.writeByte = function(b) {
+      _bytes.push(b & 0xff);
+    };
+
+    _this.writeShort = function(i) {
+      _this.writeByte(i);
+      _this.writeByte(i >>> 8);
+    };
+
+    _this.writeBytes = function(b, off, len) {
+      off = off || 0;
+      len = len || b.length;
+      for (var i = 0; i < len; i += 1) {
+        _this.writeByte(b[i + off]);
+      }
+    };
+
+    _this.writeString = function(s) {
+      for (var i = 0; i < s.length; i += 1) {
+        _this.writeByte(s.charCodeAt(i) );
+      }
+    };
+
+    _this.toByteArray = function() {
+      return _bytes;
+    };
+
+    _this.toString = function() {
+      var s = '';
+      s += '[';
+      for (var i = 0; i < _bytes.length; i += 1) {
+        if (i > 0) {
+          s += ',';
+        }
+        s += _bytes[i];
+      }
+      s += ']';
+      return s;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64EncodeOutputStream
+  //---------------------------------------------------------------------
+
+  var base64EncodeOutputStream = function() {
+
+    var _buffer = 0;
+    var _buflen = 0;
+    var _length = 0;
+    var _base64 = '';
+
+    var _this = {};
+
+    var writeEncoded = function(b) {
+      _base64 += String.fromCharCode(encode(b & 0x3f) );
+    };
+
+    var encode = function(n) {
+      if (n < 0) {
+        // error.
+      } else if (n < 26) {
+        return 0x41 + n;
+      } else if (n < 52) {
+        return 0x61 + (n - 26);
+      } else if (n < 62) {
+        return 0x30 + (n - 52);
+      } else if (n == 62) {
+        return 0x2b;
+      } else if (n == 63) {
+        return 0x2f;
+      }
+      throw 'n:' + n;
+    };
+
+    _this.writeByte = function(n) {
+
+      _buffer = (_buffer << 8) | (n & 0xff);
+      _buflen += 8;
+      _length += 1;
+
+      while (_buflen >= 6) {
+        writeEncoded(_buffer >>> (_buflen - 6) );
+        _buflen -= 6;
+      }
+    };
+
+    _this.flush = function() {
+
+      if (_buflen > 0) {
+        writeEncoded(_buffer << (6 - _buflen) );
+        _buffer = 0;
+        _buflen = 0;
+      }
+
+      if (_length % 3 != 0) {
+        // padding
+        var padlen = 3 - _length % 3;
+        for (var i = 0; i < padlen; i += 1) {
+          _base64 += '=';
+        }
+      }
+    };
+
+    _this.toString = function() {
+      return _base64;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64DecodeInputStream
+  //---------------------------------------------------------------------
+
+  var base64DecodeInputStream = function(str) {
+
+    var _str = str;
+    var _pos = 0;
+    var _buffer = 0;
+    var _buflen = 0;
+
+    var _this = {};
+
+    _this.read = function() {
+
+      while (_buflen < 8) {
+
+        if (_pos >= _str.length) {
+          if (_buflen == 0) {
+            return -1;
+          }
+          throw 'unexpected end of file./' + _buflen;
+        }
+
+        var c = _str.charAt(_pos);
+        _pos += 1;
+
+        if (c == '=') {
+          _buflen = 0;
+          return -1;
+        } else if (c.match(/^\s$/) ) {
+          // ignore if whitespace.
+          continue;
+        }
+
+        _buffer = (_buffer << 6) | decode(c.charCodeAt(0) );
+        _buflen += 6;
+      }
+
+      var n = (_buffer >>> (_buflen - 8) ) & 0xff;
+      _buflen -= 8;
+      return n;
+    };
+
+    var decode = function(c) {
+      if (0x41 <= c && c <= 0x5a) {
+        return c - 0x41;
+      } else if (0x61 <= c && c <= 0x7a) {
+        return c - 0x61 + 26;
+      } else if (0x30 <= c && c <= 0x39) {
+        return c - 0x30 + 52;
+      } else if (c == 0x2b) {
+        return 62;
+      } else if (c == 0x2f) {
+        return 63;
+      } else {
+        throw 'c:' + c;
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // gifImage (B/W)
+  //---------------------------------------------------------------------
+
+  var gifImage = function(width, height) {
+
+    var _width = width;
+    var _height = height;
+    var _data = new Array(width * height);
+
+    var _this = {};
+
+    _this.setPixel = function(x, y, pixel) {
+      _data[y * _width + x] = pixel;
+    };
+
+    _this.write = function(out) {
+
+      //---------------------------------
+      // GIF Signature
+
+      out.writeString('GIF87a');
+
+      //---------------------------------
+      // Screen Descriptor
+
+      out.writeShort(_width);
+      out.writeShort(_height);
+
+      out.writeByte(0x80); // 2bit
+      out.writeByte(0);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Global Color Map
+
+      // black
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+
+      // white
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+
+      //---------------------------------
+      // Image Descriptor
+
+      out.writeString(',');
+      out.writeShort(0);
+      out.writeShort(0);
+      out.writeShort(_width);
+      out.writeShort(_height);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Local Color Map
+
+      //---------------------------------
+      // Raster Data
+
+      var lzwMinCodeSize = 2;
+      var raster = getLZWRaster(lzwMinCodeSize);
+
+      out.writeByte(lzwMinCodeSize);
+
+      var offset = 0;
+
+      while (raster.length - offset > 255) {
+        out.writeByte(255);
+        out.writeBytes(raster, offset, 255);
+        offset += 255;
+      }
+
+      out.writeByte(raster.length - offset);
+      out.writeBytes(raster, offset, raster.length - offset);
+      out.writeByte(0x00);
+
+      //---------------------------------
+      // GIF Terminator
+      out.writeString(';');
+    };
+
+    var bitOutputStream = function(out) {
+
+      var _out = out;
+      var _bitLength = 0;
+      var _bitBuffer = 0;
+
+      var _this = {};
+
+      _this.write = function(data, length) {
+
+        if ( (data >>> length) != 0) {
+          throw 'length over';
+        }
+
+        while (_bitLength + length >= 8) {
+          _out.writeByte(0xff & ( (data << _bitLength) | _bitBuffer) );
+          length -= (8 - _bitLength);
+          data >>>= (8 - _bitLength);
+          _bitBuffer = 0;
+          _bitLength = 0;
+        }
+
+        _bitBuffer = (data << _bitLength) | _bitBuffer;
+        _bitLength = _bitLength + length;
+      };
+
+      _this.flush = function() {
+        if (_bitLength > 0) {
+          _out.writeByte(_bitBuffer);
+        }
+      };
+
+      return _this;
+    };
+
+    var getLZWRaster = function(lzwMinCodeSize) {
+
+      var clearCode = 1 << lzwMinCodeSize;
+      var endCode = (1 << lzwMinCodeSize) + 1;
+      var bitLength = lzwMinCodeSize + 1;
+
+      // Setup LZWTable
+      var table = lzwTable();
+
+      for (var i = 0; i < clearCode; i += 1) {
+        table.add(String.fromCharCode(i) );
+      }
+      table.add(String.fromCharCode(clearCode) );
+      table.add(String.fromCharCode(endCode) );
+
+      var byteOut = byteArrayOutputStream();
+      var bitOut = bitOutputStream(byteOut);
+
+      // clear code
+      bitOut.write(clearCode, bitLength);
+
+      var dataIndex = 0;
+
+      var s = String.fromCharCode(_data[dataIndex]);
+      dataIndex += 1;
+
+      while (dataIndex < _data.length) {
+
+        var c = String.fromCharCode(_data[dataIndex]);
+        dataIndex += 1;
+
+        if (table.contains(s + c) ) {
+
+          s = s + c;
+
+        } else {
+
+          bitOut.write(table.indexOf(s), bitLength);
+
+          if (table.size() < 0xfff) {
+
+            if (table.size() == (1 << bitLength) ) {
+              bitLength += 1;
+            }
+
+            table.add(s + c);
+          }
+
+          s = c;
+        }
+      }
+
+      bitOut.write(table.indexOf(s), bitLength);
+
+      // end code
+      bitOut.write(endCode, bitLength);
+
+      bitOut.flush();
+
+      return byteOut.toByteArray();
+    };
+
+    var lzwTable = function() {
+
+      var _map = {};
+      var _size = 0;
+
+      var _this = {};
+
+      _this.add = function(key) {
+        if (_this.contains(key) ) {
+          throw 'dup key:' + key;
+        }
+        _map[key] = _size;
+        _size += 1;
+      };
+
+      _this.size = function() {
+        return _size;
+      };
+
+      _this.indexOf = function(key) {
+        return _map[key];
+      };
+
+      _this.contains = function(key) {
+        return typeof _map[key] != 'undefined';
+      };
+
+      return _this;
+    };
+
+    return _this;
+  };
+
+  var createDataURL = function(width, height, getPixel) {
+    var gif = gifImage(width, height);
+    for (var y = 0; y < height; y += 1) {
+      for (var x = 0; x < width; x += 1) {
+        gif.setPixel(x, y, getPixel(x, y) );
+      }
+    }
+
+    var b = byteArrayOutputStream();
+    gif.write(b);
+
+    var base64 = base64EncodeOutputStream();
+    var bytes = b.toByteArray();
+    for (var i = 0; i < bytes.length; i += 1) {
+      base64.writeByte(bytes[i]);
+    }
+    base64.flush();
+
+    return 'data:image/gif;base64,' + base64;
+  };
+
+  //---------------------------------------------------------------------
+  // returns qrcode function.
+
+  return qrcode;
+}();
+
+// multibyte support
+!function() {
+
+  qrcode.stringToBytesFuncs['UTF-8'] = function(s) {
+    // http://stackoverflow.com/questions/18729405/how-to-convert-utf8-string-to-byte-array
+    function toUTF8Array(str) {
+      var utf8 = [];
+      for (var i=0; i < str.length; i++) {
+        var charcode = str.charCodeAt(i);
+        if (charcode < 0x80) utf8.push(charcode);
+        else if (charcode < 0x800) {
+          utf8.push(0xc0 | (charcode >> 6),
+              0x80 | (charcode & 0x3f));
+        }
+        else if (charcode < 0xd800 || charcode >= 0xe000) {
+          utf8.push(0xe0 | (charcode >> 12),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+        // surrogate pair
+        else {
+          i++;
+          // UTF-16 encodes 0x10000-0x10FFFF by
+          // subtracting 0x10000 and splitting the
+          // 20 bits of 0x0-0xFFFFF into two halves
+          charcode = 0x10000 + (((charcode & 0x3ff)<<10)
+            | (str.charCodeAt(i) & 0x3ff));
+          utf8.push(0xf0 | (charcode >>18),
+              0x80 | ((charcode>>12) & 0x3f),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+      }
+      return utf8;
+    }
+    return toUTF8Array(s);
+  };
+
+}();
+
+(function (factory) {
+  if (typeof define === 'function' && define.amd) {
+      define([], factory);
+  } else if (typeof exports === 'object') {
+      module.exports = factory();
+  }
+}(function () {
+    return qrcode;
+}));
+
+</script>
+<script>
+/* ---- form.js ---- */
+// 問診票の定義（見本）。患者さん用ページと職員用ページの両方がこのファイルを読む。
+// ※ 見本の質問です。医師・看護師による内容の確認はまだしていません。
+//
+// 大事な決まり：
+// - QR コードには「答え」だけが入り、質問文は入らない。だから両方のページが同じ版の定義を持つこと。
+// - 質問を足す・消す・順番や選択肢を変えるときは、必ず id（英大文字か数字の2文字）を新しくする。
+//   古い id の QR を新しい定義で読むと、答えがずれて別の質問に付いてしまうため。
+(function (root) {
+  var FORMS = {};
+
+  FORMS["N1"] = {
+    id: "N1",
+    title: "内科 問診票（見本）",
+    questions: [
+      { key: "name", chart: "氏名", label: "お名前", type: "text", required: true, max: 20, placeholder: "例：山田 太郎" },
+      { key: "kana", chart: "ふりがな", label: "ふりがな", type: "text", required: true, max: 30, placeholder: "例：やまだ たろう" },
+      { key: "birth", chart: "生年月日", label: "生年月日", type: "date", required: true },
+      { key: "sex", chart: "性別", label: "性別", type: "single", required: true, options: ["男性", "女性", "答えたくない"] },
+      { key: "visit", chart: "受診歴", label: "当院の受診は", type: "single", required: true, options: ["初めて", "2回目以降"] },
+      { key: "symptoms", chart: "症状", label: "今日はどうされましたか（いくつでも）", type: "multi", required: true,
+        options: ["発熱", "せき", "のどの痛み", "鼻水・鼻づまり", "頭痛", "腹痛", "吐き気・嘔吐", "下痢",
+                  "めまい", "息苦しさ", "胸の痛み", "発疹・かゆみ", "けが", "健康診断の結果", "その他"] },
+      { key: "detail", chart: "症状の詳細", label: "症状をくわしく教えてください", type: "textarea", max: 200,
+        placeholder: "例：昨日の夜から38度の熱があり、のどが痛い" },
+      { key: "onset", chart: "発症", label: "いつからですか", type: "single", required: true,
+        options: ["今日", "昨日", "2〜3日前", "1週間くらい前", "1か月以上前"] },
+      { key: "temp", chart: "体温", label: "今朝または今の体温（測っていれば）", type: "number", min: 34, max: 43, step: 0.1, unit: "℃" },
+      { key: "alg_drug", chart: "薬剤アレルギー", label: "お薬のアレルギー", type: "single", required: true, options: ["なし", "あり", "わからない"] },
+      { key: "alg_drug_d", chart: "薬剤アレルギー詳細", label: "お薬の名前・どうなったか", type: "text", max: 60, when: { key: "alg_drug", is: [1] } },
+      { key: "alg_food", chart: "食物等アレルギー", label: "食べ物などのアレルギー", type: "single", required: true, options: ["なし", "あり", "わからない"] },
+      { key: "alg_food_d", chart: "食物等アレルギー詳細", label: "食べ物の名前など", type: "text", max: 60, when: { key: "alg_food", is: [1] } },
+      { key: "meds", chart: "内服薬", label: "今飲んでいるお薬", type: "single", required: true, options: ["なし", "あり"] },
+      { key: "meds_d", chart: "内服薬詳細", label: "お薬の名前（お薬手帳があれば受付でお見せください）", type: "textarea", max: 150,
+        when: { key: "meds", is: [1] } },
+      { key: "history", chart: "既往歴", label: "これまでにかかった病気（いくつでも）", type: "multi",
+        options: ["高血圧", "糖尿病", "脂質異常症", "心臓の病気", "脳卒中", "ぜんそく", "腎臓の病気", "肝臓の病気", "がん", "特になし"] },
+      { key: "history_o", chart: "既往歴その他・手術歴", label: "上にないもの・手術の経験など", type: "text", max: 60 },
+      { key: "preg", chart: "妊娠・授乳", label: "妊娠・授乳について", type: "single", required: true,
+        options: ["可能性はない", "可能性がある", "妊娠中", "授乳中"], when: { key: "sex", is: [1] } },
+      { key: "smoke", chart: "喫煙", label: "たばこ", type: "single", options: ["吸わない", "吸う", "以前吸っていた"] },
+      { key: "alcohol", chart: "飲酒", label: "お酒", type: "single", options: ["飲まない", "ときどき", "ほぼ毎日"] },
+      { key: "generic", chart: "後発品", label: "ジェネリック医薬品", type: "single", options: ["希望する", "希望しない", "どちらでもよい"] },
+      { key: "note", chart: "その他", label: "そのほか伝えたいこと", type: "textarea", max: 150 }
+    ],
+    // 職員の画面で赤く目立たせる条件
+    alerts: function (A) {
+      var out = [];
+      if (A.alg_drug === 1) out.push("お薬のアレルギーあり" + (A.alg_drug_d ? "（" + A.alg_drug_d + "）" : ""));
+      if (A.alg_drug === 2) out.push("お薬のアレルギー：わからない");
+      if (A.alg_food === 1) out.push("食べ物などのアレルギーあり" + (A.alg_food_d ? "（" + A.alg_food_d + "）" : ""));
+      if (A.preg === 1) out.push("妊娠の可能性あり");
+      if (A.preg === 2) out.push("妊娠中");
+      if (A.preg === 3) out.push("授乳中");
+      if (typeof A.temp === "number" && A.temp >= 38) out.push("体温 " + A.temp + "℃");
+      if (A.symptoms && A.symptoms.indexOf(9) >= 0) out.push("息苦しさあり");
+      if (A.symptoms && A.symptoms.indexOf(10) >= 0) out.push("胸の痛みあり");
+      return out;
+    }
+  };
+
+  // ---- 人体図の部位（番号が QR に入る。並びを変えたら問診票の id も変えること） ----
+  // 前から見た図では、患者さんの「右」は見る人の左側にある。
+  var BODY = [
+    "頭・顔", "首・のど", "右胸", "左胸", "みぞおち", "右上腹部", "左上腹部", "へその周り",
+    "右下腹部", "左下腹部", "下腹部（中央）", "右腕", "左腕", "右手", "左手", "右脚（前）", "左脚（前）", "右足", "左足",
+    "後頭部", "首の後ろ", "背中（右）", "背中（左）", "腰（右）", "腰（左）", "おしり", "右脚（後ろ）", "左脚（後ろ）"
+  ];
+
+  // v0.2：痛みの聞き方（部位・強さ・始まり方・性状・経過・悪くなる時）と診察券番号を足した版。
+  // 痛みの聞き方は OPQRST / LQQTSFA の項目に合わせた（docs/research_2026-11-27.md）。
+  FORMS["N2"] = {
+    id: "N2",
+    title: "内科 問診票（見本 v0.2）",
+    body: BODY,
+    questions: [
+      { key: "card", chart: "診察券番号", label: "診察券番号（お持ちの方）", type: "text", max: 16, placeholder: "診察券に書いてある番号", inputmode: "text" },
+      { key: "name", chart: "氏名", label: "お名前", type: "text", required: true, max: 20, placeholder: "例：山田 太郎" },
+      { key: "kana", chart: "ふりがな", label: "ふりがな", type: "text", required: true, max: 30, placeholder: "例：やまだ たろう" },
+      { key: "birth", chart: "生年月日", label: "生年月日", type: "date", required: true },
+      { key: "sex", chart: "性別", label: "性別", type: "single", required: true, options: ["男性", "女性", "答えたくない"] },
+      { key: "visit", chart: "受診歴", label: "当院の受診は", type: "single", required: true, options: ["初めて", "2回目以降"] },
+      { key: "symptoms", chart: "症状", label: "今日はどうされましたか（いくつでも）", type: "multi", required: true,
+        options: ["発熱", "せき", "のどの痛み", "鼻水・鼻づまり", "頭痛", "腹痛", "吐き気・嘔吐", "下痢",
+                  "めまい", "息苦しさ", "胸の痛み", "発疹・かゆみ", "けが", "健康診断の結果", "その他"] },
+      { key: "detail", chart: "症状の詳細", label: "症状をくわしく教えてください", type: "textarea", max: 200,
+        placeholder: "例：昨日の夜から38度の熱があり、のどが痛い" },
+      { key: "onset", chart: "発症", label: "いつからですか", type: "single", required: true,
+        options: ["今日", "昨日", "2〜3日前", "1週間くらい前", "1か月以上前"] },
+      { key: "temp", chart: "体温", label: "今朝または今の体温（測っていれば）", type: "number", min: 34, max: 43, step: 0.1, unit: "℃" },
+
+      { key: "pain", chart: "痛み", label: "痛むところはありますか", type: "single", required: true, options: ["ない", "ある"] },
+      { key: "pain_site", chart: "痛む部位", label: "痛むところを図で押してください（いくつでも）", type: "body", required: true,
+        when: { key: "pain", is: [1] } },
+      { key: "pain_nrs", chart: "痛みの強さ(NRS)", label: "痛みの強さ（0＝痛みなし、10＝考えられる最も強い痛み）", type: "scale",
+        min: 0, max: 10, required: true, when: { key: "pain", is: [1] } },
+      { key: "pain_start", chart: "痛みの始まり方", label: "痛みの始まり方", type: "single", required: true,
+        options: ["突然（何時何分と言えるくらい急に）", "だんだん", "わからない"], when: { key: "pain", is: [1] } },
+      { key: "pain_kind", chart: "痛みの性状", label: "どんな痛みですか（いくつでも）", type: "multi",
+        options: ["ズキズキ", "刺すよう・キリキリ", "しめつけられる", "焼けるよう", "鈍い・重い", "しびれる", "うまく言えない"],
+        when: { key: "pain", is: [1] } },
+      { key: "pain_course", chart: "痛みの経過", label: "痛みは", type: "single",
+        options: ["ずっと続いている", "波がある・ときどき", "だんだん強くなっている", "おさまってきた"], when: { key: "pain", is: [1] } },
+      { key: "pain_worse", chart: "悪くなる時", label: "痛みが強くなるとき（いくつでも）", type: "multi",
+        options: ["動くと", "息を吸うと", "食事のあと", "押すと", "夜に", "特にない"], when: { key: "pain", is: [1] } },
+
+      { key: "alg_drug", chart: "薬剤アレルギー", label: "お薬のアレルギー", type: "single", required: true, options: ["なし", "あり", "わからない"] },
+      { key: "alg_drug_d", chart: "薬剤アレルギー詳細", label: "お薬の名前・どうなったか", type: "text", max: 60, when: { key: "alg_drug", is: [1] } },
+      { key: "alg_food", chart: "食物等アレルギー", label: "食べ物などのアレルギー", type: "single", required: true, options: ["なし", "あり", "わからない"] },
+      { key: "alg_food_d", chart: "食物等アレルギー詳細", label: "食べ物の名前など", type: "text", max: 60, when: { key: "alg_food", is: [1] } },
+      { key: "meds", chart: "内服薬", label: "今飲んでいるお薬", type: "single", required: true, options: ["なし", "あり"] },
+      { key: "meds_d", chart: "内服薬詳細", label: "お薬の名前（お薬手帳があれば受付でお見せください）", type: "textarea", max: 150,
+        when: { key: "meds", is: [1] } },
+      { key: "history", chart: "既往歴", label: "これまでにかかった病気（いくつでも）", type: "multi",
+        options: ["高血圧", "糖尿病", "脂質異常症", "心臓の病気", "脳卒中", "ぜんそく", "腎臓の病気", "肝臓の病気", "がん", "特になし"] },
+      { key: "history_o", chart: "既往歴その他・手術歴", label: "上にないもの・手術の経験など", type: "text", max: 60 },
+      { key: "preg", chart: "妊娠・授乳", label: "妊娠・授乳について", type: "single", required: true,
+        options: ["可能性はない", "可能性がある", "妊娠中", "授乳中"], when: { key: "sex", is: [1] } },
+      { key: "smoke", chart: "喫煙", label: "たばこ", type: "single", options: ["吸わない", "吸う", "以前吸っていた"] },
+      { key: "alcohol", chart: "飲酒", label: "お酒", type: "single", options: ["飲まない", "ときどき", "ほぼ毎日"] },
+      { key: "generic", chart: "後発品", label: "ジェネリック医薬品", type: "single", options: ["希望する", "希望しない", "どちらでもよい"] },
+      { key: "note", chart: "その他", label: "そのほか伝えたいこと", type: "textarea", max: 150 }
+    ],
+    alerts: function (A) {
+      var out = FORMS.N1.alerts(A);
+      if (A.pain === 1 && A.pain_start === 0) out.unshift("突然始まった痛み");
+      if (A.pain === 1 && typeof A.pain_nrs === "number" && A.pain_nrs >= 7) out.push("強い痛み NRS " + A.pain_nrs + "/10");
+      if (A.pain === 1 && A.pain_course === 2) out.push("痛みが強くなっている");
+      return out;
+    }
+  };
+
+  // 質問が今の答えで「出ている」かどうか（when の条件）
+  // when.key の答えが when.is のどれかなら出す。複数選択の答え（配列）なら、どれか1つでも入っていれば出す。
+  function isShown(q, A) {
+    if (!q.when) return true;
+    var v = A[q.when.key];
+    if (Array.isArray(v)) return v.some(function (x) { return q.when.is.indexOf(x < 0 ? -x - 1 : x) >= 0; });   // 体の図の「特にひどい」は -(番号+1)
+    return q.when.is.indexOf(v) >= 0;
+  }
+
+  // ---- ミシガン・ボディマップ（Michigan Body Map, MBM）の35か所（v0.7〜） ----
+  // 米国 NIH の標準測定の一覧 PhenX Toolkit が採用（protocol 171701・「自由に使える・許可不要」）。
+  // 並びは PhenX の変数番号（PX1717010２〜36）の順。番号＋2 が PhenX の番号になる。並びを変えたら問診票の id を新しくする。
+  // 図は自前で描いた（元の絵は © Regents of the University of Michigan なので使わない）。名前は日本語に訳した。
+  // 前の図：顔・あご・胸・腕・ひじ・前腕・手首と手・おなか・骨盤・そけい部・太もも・ひざ・すね・足首と足
+  // 後ろの図：頭・首・肩・背中の上部・腰・股関節・お尻
+  var BODY_MBM = [
+    "顔", "右あご", "左あご", "右胸", "左胸", "右の二の腕", "左の二の腕", "右ひじ", "左ひじ",
+    "右の前腕（ひじから手首）", "左の前腕（ひじから手首）", "右の手首・手", "左の手首・手", "おなか", "骨盤のあたり",
+    "右そけい部（脚の付け根）", "左そけい部（脚の付け根）", "右の太もも", "左の太もも", "右ひざ", "左ひざ",
+    "右のすね・ふくらはぎ", "左のすね・ふくらはぎ", "右の足首・足", "左の足首・足", "頭", "首", "左肩", "右肩",
+    "背中の上部", "腰（背中の下部）", "左の股関節（お尻の横）", "右の股関節（お尻の横）", "左のお尻", "右のお尻"
+  ];
+  // v1.3：後ろ側を足した全身の図。0〜34 は MBM と同じ。35 以降は MBM2_PARENT の番号（MBM の場所）に当たる
+  var BODY_MBM2 = BODY_MBM.concat(["左の太ももの裏", "右の太ももの裏", "左ひざの裏", "右ひざの裏", "左のふくらはぎ（後ろ）", "右のふくらはぎ（後ろ）",
+    "左のかかと・足の裏", "右のかかと・足の裏", "左の二の腕の裏", "右の二の腕の裏", "左ひじ（後ろ）", "右ひじ（後ろ）", "左の前腕の裏", "右の前腕の裏", "左の手の甲", "右の手の甲"]);
+  var MBM2_PARENT = [18, 17, 20, 19, 22, 21, 24, 23, 6, 5, 8, 7, 10, 9, 12, 11];
+  FORMS.N1.bodySet = "B28"; FORMS.N2.bodySet = "B28";
+
+  var api = { FORMS: FORMS, isShown: isShown, DEFAULT_FORM: "N2", BODY: BODY, BODY_MBM: BODY_MBM, BODY_MBM2: BODY_MBM2, MBM2_PARENT: MBM2_PARENT };
+  // 16科の問診票（厚労省の資料を加工）。ブラウザでは forms_mhlw.js が自分で足しに来る。
+  if (typeof module === "object" && module.exports) { require("./forms_mhlw.js").register(api); module.exports = api; }
+  root.MonshinForm = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+</script>
+<script>
+/* ---- forms_mhlw.js ---- */
+// 16科の問診票。厚生労働省「外国人向け多言語説明資料」の問診票（Excel・日本語部分）を加工して作成。
+// 出典：厚生労働省ホームページ https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/iryou/kokusai/setsumei-ml.html
+// 加工：スマホで答えやすいよう、表の書き込み欄を選択肢＋短い文に直し、順番を入れ替え、
+//       氏名のふりがな・診察券番号・痛みの始まり方（v0.2）を足した。落とした項目は docs/mhlw_16_2026-11-28.md。
+// ※ 見本です。医師・看護師による内容の確認はまだしていません。注意の表示（redFlags）も仮のものです。
+//
+// 決まり（form.js と同じ）：質問・選択肢・順番を変えたら、その科の id の2文字目（版）を上げる。
+// id の1文字目が科、2文字目が版。例：A1＝内科の1版。
+(function (root) {
+  var OTHER_HOSP = "他の医療機関から受診するように勧められた（健診含む）";
+
+  // ---- どの科にも共通の頭（受付・本人確認・体格・アレルギー） ----
+  function head(opt) {
+    return [
+      { key: "card", chart: "診察券番号", label: "診察券番号（お持ちの方）", type: "text", max: 16, placeholder: "診察券に書いてある番号" },
+      { key: "name", chart: "氏名", label: opt.child ? "お子さんのお名前" : "お名前", j: opt.child ? undefined : "患者氏名", type: "text", required: true, max: 20, placeholder: "例：山田 太郎" },
+      { key: "kana", chart: "ふりがな", label: "ふりがな", type: "text", required: true, max: 30, placeholder: "例：やまだ たろう" },
+      { key: "birth", chart: "生年月日", label: "生年月日", j: "生年月日（西暦）", type: "date", required: true },
+      opt.noSex ? null :
+        { key: "sex", chart: "性別", label: "性別", type: "single", required: true,
+          options: opt.child ? ["男児", "女児"] : ["男性", "女性", "答えたくない"] },
+      { key: "height", chart: "身長", label: "身長（わかれば）", type: "number", min: 30, max: 250, step: 0.1, unit: "cm" },
+      { key: "weight", chart: "体重", label: "体重（わかれば）", type: "number", min: 1, max: 300, step: 0.1, unit: "kg" },
+      { key: "alg_food", chart: "食物アレルギー", label: "食べ物のアレルギー", type: "single", required: true, options: ["なし", "あり", "わからない"] },
+      { key: "alg_food_d", chart: "食物アレルギー詳細", label: "食べ物の名前・どうなったか", type: "text", max: 50, when: { key: "alg_food", is: [1] } },
+      { key: "alg_drug", chart: "薬剤アレルギー", label: "薬のアレルギー", type: "single", required: true, options: ["なし", "あり", "わからない"] },
+      { key: "alg_drug_d", chart: "薬剤アレルギー詳細", label: "薬の名前・どうなったか", type: "text", max: 50, when: { key: "alg_drug", is: [1] } }
+    ].filter(Boolean);
+  }
+
+  // ---- 今日の症状（科ごとに選択肢が違う） ----
+  function symptoms(options, opt) {
+    opt = opt || {};
+    var other = options.indexOf("その他");
+    var qs = [{ key: opt.key || "symptoms", chart: opt.chart || "症状", required: opt.required !== false,
+      label: opt.label || "今日はどのような症状がありますか（いくつでも）", j: opt.j || (opt.label ? undefined : "今日はどのような症状がありますか。（複数ある方は複数☑してください。）"),
+      type: "multi", options: options, dept: true }];
+    if (other >= 0 && !opt.noOtherText)
+      qs.push({ key: (opt.key || "symptoms") + "_o", chart: (opt.chart || "症状") + "（その他）", label: "「その他」の内容", type: "text", max: 50,
+        when: { key: opt.key || "symptoms", is: [other] } });
+    return qs;
+  }
+
+  // ---- 症状についての共通の質問 ----
+  var TIMING = ["朝", "昼", "夕方", "就寝中", "起床時", "不定期", "その他"];
+  var CHAR = ["絶え間なく、続いている", "症状が出たり消えたりしている", "徐々にひどくなってきている", "その他"];
+  var STOOL = ["灰白色", "茶色", "黒色", "血便", "水様", "軟便", "普通", "硬い便"];
+  function body(label, when) {
+    return { key: "site", chart: "症状の部位", label: label || "症状のある部分を図で押してください（いくつでも）", type: "body", when: when };
+  }
+  function stool() {
+    return [
+      { key: "stool", chart: "便の性状", label: "便の性状（あてはまるものをいくつでも）", type: "multi", options: STOOL, dept: true },
+      { key: "stool_n", chart: "排便回数", label: "一日の排便回数", type: "number", min: 0, max: 30, step: 1, unit: "回/日" }
+    ];
+  }
+  function timing(options) {
+    return { key: "timing", chart: "症状が出る時", label: "症状はどのような時に現れますか（いくつでも）", type: "multi", options: options || TIMING, dept: true };
+  }
+  function character(options) {
+    return { key: "char", chart: "症状の性質", label: "症状はどのような性質を持っていますか（いくつでも）", type: "multi", options: options || CHAR, dept: true };
+  }
+  function nrs() {
+    return { key: "nrs", chart: "症状の程度(0-10)", label: "その症状の程度を数字で表すと、どのぐらいですか", type: "scale", min: 0, max: 10,
+      ends: ["全くない", "最も激しい"] };
+  }
+  function onset(label) {
+    return [
+      { key: "onset", chart: "発症日", label: label || "この症状はいつからありますか（日付）", type: "date" },
+      { key: "onset_t", chart: "発症時刻", label: "何時ごろから（わかれば）", type: "text", max: 20, placeholder: "例：午後3時ごろ" },
+      { key: "onset_how", chart: "始まり方", label: "症状の始まり方", type: "single", options: ["突然（何時何分と言えるくらい急に）", "だんだん", "わからない"] }
+    ];
+  }
+
+  // ---- どの科にも共通の後ろ（薬・病気・手術・たばこ・お酒・妊娠・希望） ----
+  var DISEASES = [
+    "消化器系の疾患｜消化器潰瘍", "消化器系の疾患｜肝炎", "消化器系の疾患｜肝硬変", "消化器系の疾患｜その他",
+    "循環器系の疾患｜高血圧", "循環器系の疾患｜狭心症・心筋梗塞", "循環器系の疾患｜不整脈", "循環器系の疾患｜心不全", "循環器系の疾患｜その他",
+    "呼吸器系の疾患｜喘息", "呼吸器系の疾患｜慢性閉塞性肺疾患", "呼吸器系の疾患｜肺炎", "呼吸器系の疾患｜肺結核", "呼吸器系の疾患｜その他",
+    "腎・泌尿器系の疾患｜慢性腎不全", "腎・泌尿器系の疾患｜腎・尿管結石", "腎・泌尿器系の疾患｜尿路感染症", "腎・泌尿器系の疾患｜その他",
+    "脳神経系の疾患｜脳梗塞", "脳神経系の疾患｜脳出血", "脳神経系の疾患｜てんかん", "脳神経系の疾患｜その他",
+    "内分泌代謝系の疾患｜糖尿病", "内分泌代謝系の疾患｜高脂血症", "内分泌代謝系の疾患｜甲状腺機能障害", "内分泌代謝系の疾患｜高尿酸血症", "内分泌代謝系の疾患｜その他",
+    "骨・筋肉の疾患｜関節リウマチ", "骨・筋肉の疾患｜骨粗鬆症", "骨・筋肉の疾患｜変形性膝関節症", "骨・筋肉の疾患｜椎間板ヘルニア", "骨・筋肉の疾患｜痛風", "骨・筋肉の疾患｜その他",
+    "産婦人科の疾患｜子宮筋腫", "産婦人科の疾患｜月経困難症", "産婦人科の疾患｜不妊症", "産婦人科の疾患｜その他",
+    "眼の疾患｜白内障", "眼の疾患｜緑内障", "眼の疾患｜網膜症", "眼の疾患｜その他",
+    "悪性腫瘍｜胃がん", "悪性腫瘍｜大腸がん", "悪性腫瘍｜肝臓・胆のう・膵臓がん", "悪性腫瘍｜乳がん", "悪性腫瘍｜子宮がん", "悪性腫瘍｜肺癌", "悪性腫瘍｜その他",
+    "精神の疾患｜うつ病", "精神の疾患｜統合失調症", "精神の疾患｜その他",
+    "耳鼻科の疾患｜難聴", "耳鼻科の疾患｜めまい", "耳鼻科の疾患｜耳鳴", "耳鼻科の疾患｜花粉症", "耳鼻科の疾患｜その他",
+    "血液の疾患｜貧血", "血液の疾患｜白血病", "血液の疾患｜その他",
+    "皮膚の疾患｜アトピー性皮膚炎", "皮膚の疾患｜白癬症（水虫）", "皮膚の疾患｜その他"
+  ];
+  function meds() {
+    return [
+      { key: "meds", chart: "内服薬", label: "現在、飲んでいる薬はありますか（ビタミン、栄養剤、サプリメントも含みます）",
+        j: "現在、飲んでいる薬はありますか？　※ビタミン、栄養剤、サプリメントも含みます。", type: "single", required: true, options: ["いいえ", "はい"] },
+      { key: "meds_d", chart: "内服薬詳細", label: "お薬の名前と飲み方・使い方（お薬手帳をお持ちの方は受付でお見せください）", type: "textarea", max: 120,
+        when: { key: "meds", is: [1] } }
+    ];
+  }
+  function history() {
+    return [
+      { key: "hist", chart: "既往歴", label: "現在治療している病気、または過去に治療していたことはありますか", type: "single", required: true, options: ["いいえ", "はい"] },
+      { key: "hist_l", chart: "既往歴（病名）", label: "あてはまる病気を選んでください（いくつでも）", type: "multi", options: DISEASES, dept: true, when: { key: "hist", is: [1] } },
+      { key: "hist_d", chart: "既往歴（経過・医療機関）", label: "治療経過（治癒・現在治療中・治療中断・未治療）と医療機関名", type: "text", max: 60,
+        when: { key: "hist", is: [1] } }
+    ];
+  }
+  function surgery() {
+    return [
+      { key: "surg", chart: "手術歴", label: "今までに手術をしたことがありますか", type: "single", required: true, options: ["いいえ", "はい"] },
+      { key: "surg_d", chart: "手術歴詳細", label: "病名・手術名・時期・医療機関（詳しい日がわからなければ年齢や年でも構いません）", type: "text", max: 60,
+        when: { key: "surg", is: [1] } }
+    ];
+  }
+  function smokeAlcohol() {
+    return [
+      { key: "smoke", chart: "喫煙", label: "習慣的に、たばこを吸いますか", type: "single", options: ["いいえ", "はい", "以前吸っていた"] },
+      { key: "smoke_n", chart: "喫煙量", label: "喫煙量", type: "number", min: 0, max: 200, step: 1, unit: "本/日", when: { key: "smoke", is: [1, 2] } },
+      { key: "smoke_y", chart: "喫煙期間", label: "喫煙期間", type: "number", min: 0, max: 90, step: 1, unit: "年", when: { key: "smoke", is: [1, 2] } },
+      { key: "smoke_q", chart: "禁煙した年", label: "喫煙をやめた年（西暦）", type: "number", min: 1900, max: 2100, step: 1, unit: "", when: { key: "smoke", is: [2] } },
+      { key: "alc", chart: "飲酒", label: "習慣的にお酒を飲みますか", type: "single", options: ["いいえ", "はい", "以前飲酒する習慣があった"] },
+      { key: "alc_k", chart: "酒の種類", label: "お酒の種類（いくつでも）", type: "multi", options: ["ビール", "日本酒", "ウイスキー", "ワイン", "その他"], when: { key: "alc", is: [1, 2] } },
+      { key: "alc_a", chart: "飲酒量", label: "1日に飲む量", type: "text", max: 30, placeholder: "例：ビール 500ml", when: { key: "alc", is: [1, 2] } }
+    ];
+  }
+  function pregnancy() {   // 性別で「女性」か「答えたくない」を選んだ人にだけ出す
+    return [
+      { key: "preg", chart: "妊娠", label: "妊娠していますか、またその可能性はありますか", type: "single", required: true,
+        options: ["いいえ", "はい", "わからない"], when: { key: "sex", is: [1, 2] } },
+      { key: "breast", chart: "授乳", label: "現在、授乳中ですか", type: "single", options: ["いいえ", "はい"], when: { key: "sex", is: [1, 2] } }
+    ];
+  }
+  function requests() {
+    return [
+      { key: "req", chart: "診察での希望", label: "診察でのご希望（あれば）", type: "multi",
+        options: ["あらかじめ、医療費の概算を教えてほしい。", "通訳がある場合は、通訳を付けてほしい。", "その他"] },
+      { key: "req_o", chart: "希望（その他）", label: "ご希望の内容", type: "text", max: 50, when: { key: "req", is: [2] } },
+      { key: "note", chart: "その他", label: "そのほか伝えたいこと", type: "textarea", max: 100 }
+    ];
+  }
+  function tail(opt) {
+    opt = opt || {};
+    return [].concat(opt.noMeds ? [] : meds(), history(), surgery(), smokeAlcohol(), opt.noPreg ? [] : pregnancy(), requests());
+  }
+
+  function mk(id, dept, src, questions, redFlags) {
+    return { id: id, dept: dept, title: dept + "の問診", src: src, questions: [].concat.apply([], questions), redFlags: redFlags || [] };
+  }
+
+  var D = [];
+  // A 内科（14）
+  D.push(mk("A1", "内科", "en14", [head({}),
+    symptoms(["発熱", "咳", "鼻水", "痰", "息が苦しい", "動悸", "身体がだるい", "疲れやすい", "息切れ", "めまい", "食欲がない", "嘔吐",
+      "血便", "頻尿", "血尿", "体重減少", "喉が渇く", "高血圧", "麻痺", "むくみ", "じんましん", "不眠", "しびれ", "吐き気",
+      "下痢", "かゆみ", "痛み", OTHER_HOSP, "その他"]),
+    stool(), body(), timing(["朝", "昼", "夕方", "就寝中", "起床時", "不定期", "その他"]), character(), nrs(), onset(), tail()],
+    ["息が苦しい", "麻痺", "血便", "黒色"]));
+  // B 呼吸器内科（15）
+  D.push(mk("B1", "呼吸器内科", "en15", [head({}),
+    symptoms(["発熱", "ぜーぜー言う", "咳", "痰", "胸痛", "息苦しさ", OTHER_HOSP, "その他"]),
+    [{ key: "sputum", chart: "痰の性状", label: "痰の性状（いくつでも）", type: "multi", dept: true,
+       options: ["白色", "黄色", "緑色", "ピンク色", "血が混じる", "泡が混じっている", "粘調", "サラサラ"], when: { key: "symptoms", is: [3] } }],
+    character(["絶え間なく、続いている", "徐々にひどくなってきている", "症状が出たり消えたりしている", "その他"]),
+    timing(["朝", "昼", "夕方", "就寝中", "起床時", "不定期", "その他"]), nrs(), onset(), tail()],
+    ["胸痛", "息苦しさ", "血が混じる", "ピンク色"]));
+  // C 循環器科（16）
+  D.push(mk("C1", "循環器科", "en16", [head({}),
+    symptoms(["脈が乱れる", "胸痛", "冷汗", "胸が重たい", "息苦しさ", "息切れ", "動悸がする", "立ちくらみ", "むくみ（顔・手・足）", "手足が冷たい", OTHER_HOSP, "その他"]),
+    [body("「胸痛」の方：痛みのある部分を図で押してください", { key: "symptoms", is: [1] }),
+     { key: "chest_k", chart: "胸痛の性質", label: "それはどのような痛みですか（いくつでも）", type: "multi", dept: true, when: { key: "symptoms", is: [1] },
+       options: ["締め付けられるような痛み", "焼けるような痛み", "ちくちくするような痛み", "刺すような痛み", "鈍い痛み", "その他"] }],
+    timing(["朝", "昼", "夕方", "就寝中", "起床時", "不定期", "階段や坂道を歩くとき", "その他"]),
+    character(["絶え間なく、続いている", "疲労を感じた時にひどくなる", "症状が出たり、消えたりしている", "座ることにより、楽になる", "徐々にひどくなっている", "食事と関係している"]),
+    nrs(), onset(), tail()],
+    ["胸痛", "冷汗", "胸が重たい", "息苦しさ", "締め付けられるような痛み"]));
+  // D 消化器科（17）
+  D.push(mk("D1", "消化器科", "en17", [head({}),
+    symptoms(["吐き気", "嘔吐", "下痢", "げっぷ", "便秘", "胸やけ", "血便", "血を吐く", "食欲減退", "体重減少", "食事がのどにつかえる", OTHER_HOSP, "その他"]),
+    stool(), body(), timing(["朝", "昼", "夕方", "就寝中", "起床時", "不定期", "その他"]), character(), nrs(), onset(), tail()],
+    ["血を吐く", "血便", "黒色"]));
+  // E 皮膚科（18）
+  D.push(mk("E1", "皮膚科", "en18", [head({}),
+    symptoms(["かゆみ", "湿疹", "発疹", "じんましん", "皮膚の乾燥", "アトピー", "しみ", "ほくろ", "あざ", "にきび", "できもの", "やけど",
+      "虫さされ", "いぼ", "汗がでない", "水虫", "皮膚の感覚異常", OTHER_HOSP, "その他"]),
+    body(), nrs(), onset(), tail()], []));
+  // F 小児科（19）：生まれた時・食事・予防接種を聞く。たばこ・お酒・妊娠は聞かない。
+  D.push(mk("F1", "小児科", "en19", [head({ child: true }),
+    symptoms(["発熱", "痛み", "咳", "鼻汁", "鼻づまり", "嘔吐", "下痢", "吐き気", "血便", "じんましん", "湿疹", "あざ", "できもの", "発疹",
+      "皮膚の乾燥", "アトピー", "意識がなくなる", "機嫌がわるい", "食欲がない", "ミルクを飲まない", "けいれん", "耳痛", "発達相談", "育児相談",
+      "アレルギーの相談", OTHER_HOSP, "ワクチン接種", "その他"]),
+    [{ key: "refer", chart: "受診を勧められた理由", label: "勧められた理由（あてはまるもの）", type: "multi", dept: true,
+       options: ["心電図異常", "低身長", "体重増加不良", "尿検査異常", "言葉の遅れ"], when: { key: "symptoms", is: [25] } },
+     body(),
+     { key: "epi", chart: "周りで流行中の病気", label: "学校や保育所、家族内で流行している病気はありますか", type: "single", options: ["なし", "あり"] },
+     { key: "epi_l", chart: "流行している病気", label: "どの病気が流行っていますか（いくつでも）", type: "multi", dept: true, when: { key: "epi", is: [1] },
+       options: ["みずぼうそう", "感染性胃腸炎", "溶連菌感染症", "おたふくかぜ", "インフルエンザ", "手足口病", "ヘルパンギーナ", "アデノウイルス感染症", "りんご病", "その他"] }],
+    onset(), meds(),
+    [{ key: "b_abn", chart: "分娩時の異常", label: "生まれた時：分娩時に異常がありましたか（母子健康手帳をお持ちの方は受付でお見せください）", j: "分娩時に異常がありましたか。", type: "single",
+       options: ["いいえ", "はい", "わからない"] },
+     { key: "b_abn_l", chart: "分娩時の異常（内容）", label: "どのような異常がありましたか", type: "multi", dept: true, when: { key: "b_abn", is: [1] },
+       options: ["骨盤位", "臍帯巻絡", "帝王切開", "新生児仮死"] },
+     { key: "b_wk", chart: "出生時週数", label: "出生時週数", type: "number", min: 20, max: 45, step: 1, unit: "週" },
+     { key: "b_wt", chart: "出生時体重", label: "出生時体重", type: "number", min: 300, max: 6000, step: 1, unit: "g" },
+     { key: "visited", chart: "他院の受診", label: "当院に来るまでに、ほかの病院にかかられましたか", type: "single", options: ["いいえ", "はい"] },
+     { key: "visited_d", chart: "他院の受診（詳細）", label: "受診日・医療機関名・お薬が出たか", type: "text", max: 60, when: { key: "visited", is: [1] } },
+     { key: "hist", chart: "既往歴", label: "現在治療中、または過去の病気はありますか", type: "single", options: ["いいえ", "はい"] },
+     { key: "hist_d", chart: "既往歴（詳細）", label: "病名・治療経過・医療機関名", type: "text", max: 60, when: { key: "hist", is: [1] } },
+     { key: "feed", chart: "食事の形態", label: "現在の食事の形態（いくつでも）", type: "multi", dept: true, options: ["哺乳", "離乳食", "フォローアップミルク", "固形食"] },
+     { key: "milk", chart: "哺乳", label: "哺乳", type: "single", dept: true, options: ["母乳栄養", "混合栄養", "人工栄養"], when: { key: "feed", is: [0] } },
+     { key: "wean", chart: "離乳食", label: "離乳食", type: "single", dept: true, options: ["初期", "中期", "後期"], when: { key: "feed", is: [1] } },
+     { key: "meals", chart: "食事回数", label: "食事回数", type: "single", dept: true, options: ["1日1回", "1日2回", "1日3回"], when: { key: "feed", is: [1, 3] } },
+     { key: "vacc", chart: "予防接種歴", label: "受けたことのあるワクチン（回数は母子手帳・ワクチン手帳でお見せください）", type: "multi", dept: true,
+       options: ["Hib", "ロタ", "肺炎球菌", "おたふくかぜ", "4種混合（DPT-IPV)", "3種混合(DPT)", "B型肝炎", "経口ポリオ", "BCG", "不活化ポリオ",
+                 "MR", "A型肝炎", "水痘", "麻疹", "日本脳炎", "風疹", "MMR"] },
+     { key: "vacc_o", chart: "その他のワクチン", label: "その他のワクチン", type: "text", max: 40 }],
+    requests()],
+    ["意識がなくなる", "けいれん", "ミルクを飲まない", "血便"]));
+  // G 精神科（20）
+  D.push(mk("G1", "精神科", "en20", [head({}),
+    symptoms(["不眠", "不安", "緊張する", "気分が滅入る", "やる気が出ない", "集中力低下", "家庭の悩み", "職場の悩み", "学校の悩み", "食欲異常",
+      "人が怖い", "幻聴・幻覚", "動悸", "身体の症状がある", "死にたくなる", "息苦しさ", "手に汗をかく", "身体が勝手に動く", "体重が減る",
+      "身体がうごかない", OTHER_HOSP, "その他"]),
+    character(["絶え間なく、続いている", "徐々にひどくなってきている", "症状が出たり消えたりしている", "その他"]),
+    onset(),
+    [{ key: "course", chart: "現在の経過", label: "現在、その症状はよくなっていますか", type: "single", dept: true, options: ["よくなってきている", "悪くなってきている"] }],
+    tail()],
+    ["死にたくなる"]));
+  // H 外科（21）
+  D.push(mk("H1", "外科", "en21", [head({}),
+    symptoms(["腫脹", "痛み", "しこり", "発熱", "痔", "便秘", "便に血が混じる", "体重減少", "食欲がない", "下痢", "吐き気", "嘔吐",
+      "ねんざ", "けが", "食事がのどにつかえる", "その他", OTHER_HOSP]),
+    stool(), body(), timing(["朝", "昼", "夕方", "就寝中", "起床時", "不定期", "その他"]), character(), nrs(), onset(), tail()],
+    ["便に血が混じる", "黒色"]));
+  // I 血管外科（22）
+  D.push(mk("I1", "血管外科", "en22", [head({}),
+    symptoms(["痛み", "手足が冷たい", "間歇性跛行（はこう）", "下肢静脈瘤", OTHER_HOSP, "その他"]),
+    body(), timing(["朝", "昼", "夕方", "就寝中", "起床時", "不定期", "その他"]), character(), nrs(), onset(), tail()], []));
+  // J 泌尿器科（23）
+  D.push(mk("J1", "泌尿器科", "en23", [head({}),
+    symptoms(["発熱", "頻尿", "血尿", "尿失禁", "排尿時痛", "尿がでにくい", "陰嚢が腫れている", "尿に膿がでる", "痛みがある", "できもの", "包茎", "性の悩み",
+      OTHER_HOSP, "その他"]),
+    character(["絶え間なく、続いている", "徐々にひどくなってきている", "症状が出たり消えたりしている", "その他"]),
+    [{ key: "sexc", chart: "不特定の方との性交渉", label: "不特定の方と性交渉がありましたか（答えたくなければ空けたままで構いません）", type: "single", dept: true, options: ["いいえ", "はい"] }],
+    onset(), tail()], []));
+  // K 脳神経外科（24）：続いているか、一時的だったかで聞き分ける
+  D.push(mk("K1", "脳神経外科", "en24", [head({}),
+    symptoms(["頭痛", "頭重感", "めまい", "吐き気", "嘔吐", "しびれ", "歩行障害", "視力障害（複視・視野欠損）", "手足がしびれる", "首を動かすと痛い", "意識障害",
+      "難聴", "耳鳴り", "麻痺", "言葉が出にくい、呂律が回らない", OTHER_HOSP, "その他"]),
+    [{ key: "persist", chart: "症状の続き方", label: "上の症状は", type: "single", required: true, options: ["今も続いている", "一時的で、今はおさまった"] }],
+    onset("この症状はいつからありますか／いつ始まりましたか（日付）"),
+    [{ key: "end", chart: "おさまった日", label: "いつ終わりましたか（日付）", type: "date", when: { key: "persist", is: [1] } },
+     { key: "end_t", chart: "おさまった時刻", label: "何時ごろ終わりましたか（わかれば）", type: "text", max: 20, when: { key: "persist", is: [1] } }],
+    character(["絶え間なく、続いている", "徐々にひどくなってきている", "症状が出たり消えたりしている", "その他"]),
+    timing(["朝", "昼", "夕方", "就寝中", "起床時", "不定期", "その他"]), nrs(), tail()],
+    ["意識障害", "麻痺", "言葉が出にくい、呂律が回らない", "視力障害（複視・視野欠損）", "歩行障害"]));
+  // L 整形外科（25）
+  D.push(mk("L1", "整形外科", "en25", [head({}),
+    symptoms(["腫脹", "痛み", "発熱", "しびれ", "ねんざ", "関節が曲げられない", "けが", "肩こり", "脱臼", "手足が動きにくい", OTHER_HOSP, "その他"]),
+    body(), timing(["朝", "昼", "夕方", "就寝中", "起床時", "不定期", "その他"]), character(), nrs(), onset(), tail()], []));
+  // M 眼科（26）
+  D.push(mk("M1", "眼科", "en26", [head({}),
+    [{ key: "eye", chart: "部位", label: "今日はどの部位の症状でこられましたか（いくつでも）", type: "multi", required: true, dept: true,
+       options: ["右眼", "左眼", "両眼", "眼の周囲", "瞼"] }],
+    symptoms(["見えにくい", "目やに", "かゆみ", "腫れ", "眼の痛み", "眼が乾燥する", "眼の異物感", "物が二重に見える", "物が歪んで見える", "まぶしい", "涙が出る",
+      "視界が欠けて見える", "黒い点が見える", "できもの", "充血", "視野にギラギラした光が見える", "眼の中に何かが入った", OTHER_HOSP, "その他"]),
+    [{ key: "eye_obj", chart: "眼に入ったもの", label: "眼の中に入ったものを書いてください", type: "text", max: 30, when: { key: "symptoms", is: [16] } }],
+    onset(), tail()],
+    ["眼の中に何かが入った", "視界が欠けて見える", "視野にギラギラした光が見える"]));
+  // Q 耳鼻咽喉科（27）（N は最初の見本 N1・N2 が使っているので飛ばす）：耳・鼻・のどを選んでから、それぞれの症状を聞く
+  D.push(mk("Q1", "耳鼻咽喉科", "en27", [head({}),
+    [{ key: "area", chart: "診察希望の部位", label: "今日はどの部位を診察ご希望ですか（いくつでも）", type: "multi", required: true, dept: true, options: ["耳", "鼻", "のど"] },
+     { key: "ear_s", chart: "耳（左右）", label: "耳は", type: "single", dept: true, options: ["右", "左", "両方"], when: { key: "area", is: [0] } },
+     { key: "nose_s", chart: "鼻（左右）", label: "鼻は", type: "single", dept: true, options: ["右", "左", "両方"], when: { key: "area", is: [1] } }],
+    symptoms(["耳鳴り", "耳が痛い", "難聴", "耳だれ", "耳閉感", "めまい", "耳に物が入った", OTHER_HOSP, "その他"],
+      { key: "ear", chart: "耳の症状", label: "「耳」の方：どのような症状がありますか（いくつでも）", required: false, noOtherText: true,
+        j: "「耳」を☑された方はどのような症状がありますか。（複数ある方は複数☑してください。）" }),
+    symptoms(["鼻血", "鼻水", "においがわからない", "鼻づまり", "くしゃみ", "いびき", "異臭", "鼻に物が入った", OTHER_HOSP, "花粉症", "その他"],
+      { key: "nose", chart: "鼻の症状", label: "「鼻」の方：どのような症状がありますか（いくつでも）", required: false, noOtherText: true,
+        j: "「鼻」に☑された方はどのような症状がありますか（複数ある方は複数☑してください。）" }),
+    symptoms(["口内炎", "喉から血が出る", "飲み込みにくい", "声がかれる", "舌が痛い", "のどが痛い", "顔・首の腫れ", "味覚異常", "咳", "痰",
+      "喉に物が引っかかっている", "喉に物が詰まった感じ", OTHER_HOSP, "その他"],
+      { key: "throat", chart: "のどの症状", label: "「のど」の方：どのような症状がありますか（いくつでも）", required: false, noOtherText: true,
+        j: "「のど」に☑された方はどのような症状がありますか（複数ある方は複数☑してください。）" }),
+    [{ key: "obj", chart: "入った・引っかかったもの", label: "耳・鼻に入ったもの、喉に引っかかっているもの（あれば）", type: "text", max: 30 },
+     { key: "sym_o", chart: "症状（その他）", label: "「その他」の症状（あれば）", type: "text", max: 50 }],
+    onset("上記症状はいつからありますか（日付）"), timing(["朝", "昼", "夕方", "就寝中", "起床時", "不定期", "その他"]),
+    character(["絶え間なく、続いている", "徐々にひどくなってきている", "症状が出たり消えたりしている", "その他"]), tail()],
+    ["喉から血が出る", "耳に物が入った", "鼻に物が入った", "喉に物が引っかかっている"]));
+  // O 産婦人科（28）：月経・妊娠歴を聞く。性別は聞かない（妊娠の質問はこの科の中で聞く）。
+  D.push(mk("O1", "産婦人科", "en28", [head({ noSex: true }),
+    symptoms(["妊娠", "月経異常", "月経痛", "おりもの", "不正出血", "排尿時痛", "尿がでにくい", "尿に血が混じる", "尿に膿が混じる", "会陰部にできもの",
+      "赤く脹れている", "痛みがある", "かゆみ", "尿失禁", "便失禁", "子宮脱", "不妊の相談", "嘔吐", "嘔気", "がん健診", OTHER_HOSP, "その他"]),
+    [{ key: "menarche", chart: "初経", label: "月経がはじまったのはいつですか（年齢）", type: "number", min: 5, max: 25, step: 1, unit: "歳ごろ" },
+     { key: "menopause", chart: "閉経", label: "月経が終わったのはいつですか（終わった方・年齢）", type: "number", min: 20, max: 70, step: 1, unit: "歳ごろ" },
+     { key: "cycle", chart: "月経周期", label: "月経周期は何日ですか", type: "number", min: 10, max: 120, step: 1, unit: "日型" },
+     { key: "cycle_irr", chart: "月経周期（不順）", label: "周期が決まっていない方", type: "multi", dept: true, options: ["不定期で不順"] },
+     { key: "mens_d", chart: "月経持続日数", label: "平均月経持続日数は何日ですか", type: "number", min: 1, max: 30, step: 1, unit: "日間" },
+     { key: "mens_a", chart: "月経量", label: "月経の量はどのぐらいですか", type: "single", dept: true, options: ["少ない", "普通", "多い"] },
+     { key: "cramp", chart: "月経痛", label: "月経痛はありますか", type: "single", options: ["いいえ", "はい"] },
+     { key: "cramp_d", chart: "鎮痛剤", label: "鎮痛剤を使用されている方は、鎮痛剤の名前", type: "text", max: 30, when: { key: "cramp", is: [1] } },
+     { key: "lmp", chart: "最終月経", label: "最終月経はいつですか", type: "date" },
+     { key: "sexexp", chart: "性交渉の経験", label: "今までに性交渉の経験がありますか（答えたくなければ空けたままで構いません）", type: "single", options: ["いいえ", "はい"] },
+     { key: "cx", chart: "子宮がん検診", label: "子宮がん検診を受けたことがありますか", type: "single", options: ["いいえ", "はい"] },
+     { key: "cx_d", chart: "子宮がん検診の日", label: "受けた日", type: "date", when: { key: "cx", is: [1] } },
+     { key: "pill", chart: "ピル内服歴", label: "ピル（避妊薬）を飲んでいたことがありますか", type: "single", options: ["いいえ", "はい"] },
+     { key: "preg", chart: "妊娠", label: "妊娠していますか、またその可能性はありますか", type: "single", required: true, options: ["いいえ", "はい", "わからない"] },
+     { key: "preg_w", chart: "妊娠週数", label: "妊娠週数（わかれば）", type: "number", min: 0, max: 45, step: 1, unit: "週", when: { key: "preg", is: [1] } },
+     { key: "breast", chart: "授乳", label: "現在、授乳中ですか", type: "single", options: ["いいえ", "はい"] },
+     { key: "gravida", chart: "妊娠歴", label: "妊娠歴について", type: "single", dept: true, options: ["妊娠したことがない", "妊娠したことがある"] },
+     { key: "gravida_d", chart: "妊娠歴（詳細）", label: "妊娠歴（年月日・経腟分娩／帝王切開・自然流産／人工流産・異常妊娠の有無・週数）。過去の母子手帳をお持ちの方はご用意ください", type: "textarea", max: 100,
+       when: { key: "gravida", is: [1] } },
+     { key: "p_abn", chart: "妊娠・分娩時の異常", label: "過去に妊娠中・分娩時などの異常はありましたか", type: "single", options: ["いいえ", "はい"], when: { key: "gravida", is: [1] } },
+     { key: "p_abn_l", chart: "妊娠・分娩時の異常（内容）", label: "あてはまるもの（いくつでも）", type: "multi", dept: true, when: { key: "p_abn", is: [1] },
+       options: ["高血圧", "糖尿病", "むくみ", "切迫早産", "出血が止まりにくかった", "けいれん", "その他"] },
+     { key: "deliver", chart: "当院での出産希望", label: "当院での出産を希望されますか", j: "妊娠の方は当院での出産を希望されますか。", type: "single", options: ["いいえ", "はい"], when: { key: "preg", is: [1] } }],
+    character(["絶え間なく、続いている", "症状が出たり、消えたりしている", "徐々にひどくなっている", "その他"]),
+    onset(), tail({ noPreg: true })],
+    ["不正出血"]));
+  // P 歯科（29）
+  D.push(mk("P1", "歯科", "en29", [head({}),
+    symptoms(["歯痛", "歯茎の痛み", "顎の痛み", "詰め物がとれた", "歯がグラグラする", "歯茎からの出血", "入れ歯が合わない", "口が渇く", "口内炎", "できもの",
+      "舌痛", "口臭", "かみ合わせ", "歯石", "歯を白くしたい", "歯並び", OTHER_HOSP, "その他"],
+      { label: "本日はどのような症状で来られましたか（いくつでも）", j: "本日はどのような症状で来られましたか。（複数ある方は複数☑してください。）" }),
+    onset("上記症状はいつからありますか（日付）"),
+    [{ key: "dent_abn", chart: "歯科治療時の異常", label: "今までの治療をした時に、何か異常はありませんでしたか", type: "single", options: ["いいえ", "はい"] },
+     { key: "dent_abn_l", chart: "歯科治療時の異常（内容）", label: "あてはまるもの（いくつでも）", type: "multi", dept: true, when: { key: "dent_abn", is: [1] },
+       options: ["麻酔が効きにくかった", "熱が出た", "血が止まりにくかった", "その他"] }],
+    tail()],
+    ["麻酔が効きにくかった", "血が止まりにくかった"]));
+
+  // ---- 注意の表示（職員の画面で赤く出す）。選択肢の「番号」ではなく「文字」で見る ----
+  function labelOf(q, i) { var o = q.options[i]; return o && o.indexOf("｜") >= 0 ? o.split("｜")[1] : o; }
+  function makeAlerts(f) {
+    return function (A) {
+      var out = [];
+      if (A.alg_drug === 1) out.push("薬のアレルギーあり" + (A.alg_drug_d ? "（" + A.alg_drug_d + "）" : ""));
+      if (A.alg_drug === 2) out.push("薬のアレルギー：わからない");
+      if (A.alg_food === 1) out.push("食べ物のアレルギーあり" + (A.alg_food_d ? "（" + A.alg_food_d + "）" : ""));
+      if (A.preg === 1) out.push("妊娠している" + (typeof A.preg_w === "number" ? "（" + A.preg_w + "週）" : ""));
+      if (A.preg === 2) out.push("妊娠：わからない");
+      if (A.breast === 1) out.push("授乳中");
+      if (A.onset_how === 0) out.push("突然始まった症状");
+      if (typeof A.nrs === "number" && A.nrs >= 7) out.push("症状の程度 " + A.nrs + "/10");
+      var seen = {};
+      f.questions.forEach(function (q) {
+        if (!q.options || !f.isShown(q, A)) return;
+        var v = A[q.key], idx = Array.isArray(v) ? v : (typeof v === "number" ? [v] : []);
+        idx.forEach(function (i) {
+          var l = labelOf(q, i);
+          if (f.redFlags.indexOf(l) >= 0 && !seen[l]) { seen[l] = 1; out.push(l); }
+        });
+      });
+      // 科を変えて引き継いだ時：この科に欄の無い症状は「そのほか伝えたいこと」に入る。その中の注意の症状も落とさない
+      var at = String(A.note || "").indexOf("前の問診（");
+      if (at >= 0) (A.note.slice(at).match(/★[^★／\n]+/g) || []).forEach(function (m) {
+        var l = m.slice(1); if (!seen[l] && out.indexOf(l) < 0) { seen[l] = 1; out.push(l + "（前の問診より）"); }
+      });
+      return out;
+    };
+  }
+
+  // ---- v0.7：痛む場所の図をミシガン・ボディマップ（35か所）にした版 ----
+  // おなか（35か所の1つ）を押した人にだけ、おなかのどのあたりかを9つの区分で聞く（内科・消化器科・外科・小児科）。
+  // 9つの区分は解剖学でふつうに使う腹部9区分を、患者さんに分かる言葉にしたもの。これだけが MBM に足したもの。
+  var ABD = ["右上腹部", "みぞおち", "左上腹部", "右わき腹", "へその周り", "左わき腹", "右下腹部", "下腹部（中央）", "左下腹部"];
+  var ABD_DEPTS = { "内科": 1, "消化器科": 1, "外科": 1, "小児科": 1 };
+  var MBM_ABDOMEN = 13;   // BODY_MBM の「おなか」の番号
+  function nextVersion(id) { if (+id[1] >= 9) throw new Error(id + " の次の版がありません"); return id[0] + String(+id[1] + 1); }
+  function mbmVersion(f) {
+    var qs = [];
+    f.questions.forEach(function (q) {
+      qs.push(q);
+      if (q.type === "body" && ABD_DEPTS[f.dept])
+        qs.push({ key: "abd", chart: "腹部の場所", label: "おなかのどのあたりですか（いくつでも）", type: "multi", options: ABD, layout: "grid3",
+          dept: false, when: { key: "site", is: [MBM_ABDOMEN] } });
+    });
+    return { id: nextVersion(f.id), dept: f.dept, title: f.title, src: f.src, questions: qs, redFlags: f.redFlags, bodySet: "MBM" };
+  }
+  function hasBody(f) { return f.questions.some(function (q) { return q.type === "body"; }); }
+
+  // ---- v0.9：かかりつけ医療機関と緊急連絡先を全科に足した版 ----
+  // 厚労省「救急医療情報の活用に係る関係者間の事前協議の推進（救急医療情報キット等の活用）」資料２ が、
+  // 救急医療情報として「氏名、生年月日、治療中の病気、服用している薬、かかりつけ医療機関、緊急連絡先、医師に伝えたいこと」を挙げている。
+  // この問診票に無かったのは「かかりつけ医療機関」と「緊急連絡先」だけなので、それを病気の欄のすぐ後ろに足す。
+  var KAKARI = [
+    { key: "kakari", chart: "かかりつけ医療機関", label: "かかりつけの医療機関（ふだん診てもらっている病院・診療所）はありますか", type: "single",
+      options: ["いいえ", "はい"] },
+    { key: "kakari_d", chart: "かかりつけ医療機関（名称）", label: "医療機関名・医師名（わかれば）", type: "text", max: 40,
+      when: { key: "kakari", is: [1] } },
+    { key: "contact", chart: "緊急連絡先", label: "緊急連絡先（お名前・続柄・電話番号）", type: "text", max: 40,
+      placeholder: "例：山田 花子（妻）090-…" }
+  ];
+  function kakariVersion(f) {
+    var qs = [], done = false;
+    f.questions.forEach(function (q) {
+      qs.push(q);
+      if (!done && q.key === "hist_d") { qs = qs.concat(KAKARI.map(function (k) { return Object.assign({}, k); })); done = true; }
+    });
+    if (!done) throw new Error(f.id + " に病気の欄（hist_d）がありません");
+    return { id: nextVersion(f.id), dept: f.dept, title: f.title, src: f.src, questions: qs, redFlags: f.redFlags };
+  }
+
+  // ---- v1.0：科ごとの詳しい場所（全身の図で押した場所に合わせて、続けて詳しく聞く） ----
+  // 歯は国際規格の番号（FDI 方式・ISO 3950）を名前に入れる。ほかは図としての国際的な決まりは無いので、分かりやすさで決めた。
+  function cross(a, b) { var out = []; a.forEach(function (x) { b.forEach(function (y) { out.push(x + "・" + y); }); }); return out; }
+  var TOOTH_TYPE = ["中切歯", "側切歯", "犬歯", "第一小臼歯", "第二小臼歯", "第一大臼歯", "第二大臼歯", "第三大臼歯・親知らず"];
+  var TOOTH_CODES = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28, 48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];
+  var QUAD = { 1: "右上", 2: "左上", 3: "左下", 4: "右下" };
+  var DETAIL = {
+    TEETH: TOOTH_CODES.map(function (c) {
+      var q = Math.floor(c / 10), n = c % 10;
+      return QUAD[q] + n + "番（" + TOOTH_TYPE[n - 1] + "・FDI " + c + "）";   // 日本の歯式の言い方（右上6番）＋国際規格の番号
+    }),
+    // 乳歯（20本）：FDI は 55…51・61…65・85…81・71…75。日本の歯式では前歯から A〜E。
+    TEETH_D: [55, 54, 53, 52, 51, 61, 62, 63, 64, 65, 85, 84, 83, 82, 81, 71, 72, 73, 74, 75].map(function (c) {
+      var q = Math.floor(c / 10), n = c % 10;
+      return { 5: "右上", 6: "左上", 7: "左下", 8: "右下" }[q] + "ABCDE"[n - 1] + "（" + ["乳中切歯", "乳側切歯", "乳犬歯", "第一乳臼歯", "第二乳臼歯"][n - 1] + "・FDI " + c + "）";
+    }),
+    EYE: cross(["右目", "左目"], ["上まぶた", "下まぶた", "目頭", "目じり", "白目", "黒目"]),
+    HAND: cross(["右手", "左手"], ["親指", "人さし指", "中指", "薬指", "小指", "手のひら・手の甲"]),
+    SPINE: ["首の骨（頸椎）", "背骨（胸椎）", "腰の骨（腰椎）", "仙骨・尾骨（お尻の真ん中）", "左の肩甲骨のあたり", "右の肩甲骨のあたり", "腰の左側", "腰の右側"],
+    HEAD: ["額（おでこ）", "頭のてっぺん", "右のこめかみ", "左のこめかみ", "目のまわり・目の奥", "後頭部", "うなじ（首の付け根）"]
+  };
+  var FOOT = [];
+  ["足の指", "足の甲", "足の裏", "かかと", "足首"].forEach(function (x) { FOOT.push("右足・" + x); FOOT.push("左足・" + x); });
+  var URO = ["右のわき腹〜背中（腎臓のあたり）", "左のわき腹〜背中（腎臓のあたり）", "下腹部（膀胱のあたり）", "陰部（性器）", "陰嚢（男性）", "肛門のあたり"];
+  var NECK = ["のどの右側", "のどの左側", "のどの真ん中", "首の右側", "首の左側", "首の前（のど仏の下）"];
+  var M = { wristHand: [11, 12], ankleFoot: [23, 24], back: [26, 29, 30] };   // BODY_MBM の番号
+  function zone(key, chart, label, set, when) {
+    return { key: key, chart: chart, label: label, type: "body", set: set, names: DETAIL[set], when: when };
+  }
+  var Q = {
+    hand: function () { return zone("hand", "手の場所", "手のどこですか（いくつでも）", "HAND", { key: "site", is: M.wristHand }); },
+    spine: function () { return zone("spine", "背中・腰の場所", "背中・腰のどこですか（いくつでも）", "SPINE", { key: "site", is: M.back }); },
+    foot: function () { return { key: "foot", chart: "足の場所", label: "足のどこですか（いくつでも）", type: "multi", options: FOOT, layout: "grid2", when: { key: "site", is: M.ankleFoot } }; },
+    head: function (when) { return zone("head", "頭の場所", "頭のどのあたりですか（いくつでも）", "HEAD", when); },
+    eye: function () { return zone("eyez", "目の部分", "目のどの部分ですか（いくつでも）", "EYE"); },
+    teeth: function () { return zone("teeth", "歯", "痛い・気になる歯を押してください（いくつでも）", "TEETH"); },
+    // v1.0.2：大人の歯（永久歯）と子どもの歯（乳歯）を切り替える。答えなければ大人の歯の図を出す
+    teethKind: function () { return { key: "dent", chart: "歯の種類", label: "どの歯ですか", type: "single",
+      options: ["大人の歯（永久歯）", "子どもの歯（乳歯）", "両方（生えかわりの時期）"] }; },
+    teethD: function () { return zone("teeth_d", "乳歯", "痛い・気になる歯を押してください（いくつでも）", "TEETH_D", { key: "dent", is: [1, 2] }); },
+    uro: function () { return { key: "uro", chart: "痛む・気になる場所", label: "痛む・気になる場所（いくつでも）", type: "multi", options: URO }; },
+    neck: function () { return { key: "neck", chart: "のど・首の場所", label: "のど・首のどのあたりですか（いくつでも）", type: "multi", options: NECK, when: { key: "area", is: [2] } }; },
+    abd: function (when) { return { key: "abd", chart: "腹部の場所", label: "おなかのどのあたりですか（いくつでも）", type: "multi", options: ABD, layout: "grid3", when: when }; },
+    site: function (label, when) { return { key: "site", chart: "症状の部位", label: label || "症状のある部分を図で押してください（いくつでも）", type: "body", when: when }; }
+  };
+  // 科ごとに、どの質問の後ろに何を足すか。site を足す科は、体の図（35か所）も新しく使う。
+  var PLAN = {
+    "呼吸器内科": { addSite: { after: "symptoms", q: function () { return Q.site("「胸痛」の方：痛みのある部分を図で押してください", { key: "symptoms", is: [4] }); } } },
+    "皮膚科": { after: "site", qs: function () { return [Q.hand(), Q.foot()]; } },
+    "血管外科": { after: "site", qs: function () { return [Q.foot()]; } },
+    "整形外科": { after: "site", qs: function () { return [Q.hand(), Q.spine(), Q.foot()]; } },
+    "脳神経外科": { addSite: { after: "symptoms", q: function () { return Q.site("しびれ・痛み・麻痺のある部分を図で押してください（あれば）"); } },
+      after: "site", qs: function () { return [Q.head({ key: "symptoms", is: [0, 1] }), Q.spine()]; } },
+    "泌尿器科": { after: "symptoms_o", qs: function () { return [Q.uro()]; } },
+    "眼科": { after: "eye", qs: function () { return [Q.eye()]; } },
+    "耳鼻咽喉科": { after: "throat", qs: function () { return [Q.neck()]; } },
+    "産婦人科": { after: "symptoms_o", qs: function () { return [Q.abd({ key: "symptoms", is: [2, 11] })]; } },
+    "歯科": { after: "symptoms_o", qs: function () { return [Q.teeth()]; },
+      // v1.0.2 で、もう1つ版を上げて乳歯との切り替えを足す（v1.0.1 の版 P3 もそのまま読める）
+      next: function (qs) {
+        var i = qs.map(function (q) { return q.key; }).indexOf("teeth");
+        var t = Object.assign({}, qs[i], { when: { key: "dent", is: [null, 0, 2] } });   // 答えなし・大人・両方のとき大人の歯の図
+        return qs.slice(0, i).concat([Q.teethKind(), t, Q.teethD()], qs.slice(i + 1));
+      } }
+  };
+  function detailVersion(f, plan) {
+    var qs = f.questions.slice();
+    function insertAfter(key, add) {
+      var i = qs.map(function (q) { return q.key; }).indexOf(key);
+      if (i < 0) throw new Error(f.id + " に " + key + " がありません");
+      Array.prototype.splice.apply(qs, [i + 1, 0].concat(add));
+    }
+    if (plan.addSite) insertAfter(plan.addSite.after, [plan.addSite.q()]);
+    if (plan.qs) insertAfter(plan.after, plan.qs());
+    return { id: nextVersion(f.id), dept: f.dept, title: f.title, src: f.src, questions: qs, redFlags: f.redFlags };
+  }
+
+  // ---- v1.3：入力の改善をまとめた層（全科の id を1つ上げる。前の版の質問は作り直さず、写しを直す） ----
+  var FING = ["親指", "人さし指", "中指", "薬指", "小指"], TOE = ["足の親指", "2番目の指", "3番目の指", "4番目の指", "足の小指"];
+  Object.assign(DETAIL, {
+    BACK2: ["首の後ろ", "左肩の後ろ", "右肩の後ろ", "左の肩甲骨", "右の肩甲骨", "背骨（上のほう）", "左の背中（下のほう）", "右の背中（下のほう）", "背骨（下のほう）",
+      "左の腰", "右の腰", "腰の真ん中", "左のわき腹（後ろ）", "右のわき腹（後ろ）", "仙骨・尾骨", "左のお尻", "右のお尻"],
+    HAND2: [].concat(cross(["右手（手のひら側）"], FING.concat(["手のひら"])), cross(["右手（甲側）"], FING.concat(["手の甲"])),
+      cross(["左手（手のひら側）"], FING.concat(["手のひら"])), cross(["左手（甲側）"], FING.concat(["手の甲"]))),
+    FOOT2: [].concat.apply([], ["右足", "左足"].map(function (s) {
+      return cross([s + "（甲側）"], TOE.concat(["足の甲", "足首"])).concat(cross([s + "（足の裏）"], TOE.concat(["指のつけ根", "土踏まず", "かかと"])));
+    })),
+    FACE: ["額", "右目", "左目", "右耳", "左耳", "鼻", "右ほお", "左ほお", "口・くちびる", "あご", "頭のてっぺん", "後頭部", "うなじ"],
+    EAR: cross(["右耳", "左耳"], ["耳の上のほう", "耳たぶ", "耳の穴", "耳の前", "耳の後ろ"])
+  });
+  function drills() {   // 全身の図で押した所の詳しい図
+    return [zone("face", "顔・頭の場所", "顔・頭のどこですか（いくつでも）", "FACE", { key: "site", is: [0, 1, 2, 25] }),
+      zone("eyez", "目の部分", "目のどの部分ですか（いくつでも）", "EYE", { key: "face", is: [1, 2] }),
+      zone("earz", "耳の部分", "耳のどの部分ですか（いくつでも）", "EAR", { key: "face", is: [3, 4] }),
+      zone("spine", "背中・腰の場所", "背中・腰のどこですか（いくつでも）", "BACK2", { key: "site", is: [26, 27, 28, 29, 30, 33, 34] }),
+      zone("hand", "手の場所", "手のどこですか（いくつでも）", "HAND2", { key: "site", is: [11, 12, 49, 50] }),
+      zone("foot", "足の場所", "足のどこですか（いくつでも）", "FOOT2", { key: "site", is: [23, 24, 41, 42] })];
+  }
+  var AREA_LABEL = "その医療機関の場所（都道府県・市区町村）";
+  function v13(f) {
+    var qs = f.questions.filter(function (q) { return ["hand", "foot", "spine"].indexOf(q.key) < 0; }).map(function (q) { return Object.assign({}, q); });
+    var find = function (k) { return qs.filter(function (q) { return q.key === k; })[0]; };
+    var after = function (k, add) { var i = qs.indexOf(find(k)); Array.prototype.splice.apply(qs, [i + 1, 0].concat(add)); };
+    var patch = { height: { unknown: true, min: 20, max: 280 }, weight: { unknown: true, min: 0.3, max: 500 }, stool_n: { max: 99 }, smoke_n: { max: 999 }, smoke_y: { max: 99 },
+      smoke_q: { ui: "year" }, note: { max: 200 }, onset_t: { ui: "time" }, end_t: { ui: "time" }, card: { ui: "card" }, kakari_d: { ui: "clinic", area: "kakari_a" } };
+    Object.keys(patch).forEach(function (k) { if (find(k)) Object.assign(find(k), patch[k]); });
+    if (find("hist_d")) {
+      var child = /病名/.test(find("hist_d").label);
+      Object.assign(find("hist_d"), { label: child ? "病名・治療経過" : "治療経過（治癒・現在治療中・治療中断・未治療）", chart: child ? "既往歴（詳細）" : "既往歴（経過）" });
+      after("hist_d", [{ key: "hist_c", chart: "既往歴（医療機関）", label: "治療している・していた医療機関", type: "text", max: 40, ui: "clinic", area: "hist_a", when: { key: "hist", is: [1] } },
+        { key: "hist_a", chart: "既往歴（医療機関の場所）", label: AREA_LABEL, type: "text", max: 20, ui: "area", when: { key: "hist", is: [1] } }]);
+    }
+    if (find("kakari_d")) after("kakari_d", [{ key: "kakari_a", chart: "かかりつけ医療機関（場所）", label: AREA_LABEL, type: "text", max: 20, ui: "area", when: { key: "kakari", is: [1] } }]);
+    if (find("site")) after(find("head") ? "head" : "site", drills());
+    if (f.dept === "耳鼻咽喉科") after("area", [zone("earz", "耳の部分", "耳のどの部分ですか（いくつでも）", "EAR", { key: "area", is: [0] })]);
+    return { id: nextVersion(f.id), dept: f.dept, title: f.title, src: f.src, questions: qs, redFlags: f.redFlags };
+  }
+  // ---- 緊急・簡易版：厚労省の救急医療情報の7項目に、今の症状・場所・アレルギーを足した最低限の版（必須は氏名だけ） ----
+  function quickForm(base) {
+    var get = function (k) {
+      var q = base.questions.filter(function (q) { return q.key === k; })[0];
+      if (!q) throw new Error("簡易版：" + k + " がありません");
+      return Object.assign({}, q, { required: k === "name" });
+    };
+    var sym = ["胸が痛い・苦しい", "息が苦しい", "意識がぼんやりする", "手足が動きにくい・しびれる", "言葉が出にくい", "激しい頭痛", "激しい腹痛", "血を吐いた・便に血が混じる",
+      "けいれん", "けが・出血", "やけど", "じんましん・急なアレルギー", "高い熱", "その他"];
+    var qs = [get("name"), get("kana"), get("birth"), get("sex"), get("card"),
+      { key: "symptoms", chart: "症状", label: "いま、いちばん困っていること（いくつでも）", type: "multi", options: sym },
+      { key: "symptoms_o", chart: "症状（その他）", label: "「その他」の内容", type: "text", max: 50, when: { key: "symptoms", is: [13] } },
+      get("site")].concat(["nrs", "onset", "onset_t", "onset_how", "alg_drug", "alg_drug_d", "alg_food", "alg_food_d", "meds", "meds_d"].map(get),
+      [{ key: "hist", chart: "治療中の病気", label: "治療中の病気はありますか", type: "single", options: ["いいえ", "はい"] },
+       { key: "hist_d", chart: "治療中の病気（病名）", label: "病名", type: "text", max: 60, when: { key: "hist", is: [1] } }],
+      ["kakari", "kakari_d", "kakari_a", "contact", "preg", "note"].map(get));
+    return { id: "Z1", dept: "緊急・簡易版", title: "緊急・簡易版の問診", quick: true, questions: qs, redFlags: sym.slice(0, 12) };
+  }
+
+  function register(api) {
+    var latest = [];
+    function add(f, body, set) {
+      if (api.FORMS[f.id]) throw new Error("問診票の id が重なっています：" + f.id);
+      f.body = body; f.bodySet = set;
+      f.isShown = api.isShown;
+      f.alerts = makeAlerts(f);
+      api.FORMS[f.id] = f;
+    }
+    // 版の並び：1＝v0.4 の元の形（28か所の図）／2＝図をミシガン・ボディマップに（体の図がある8科だけ）／
+    //           その次＝かかりつけ医療機関・緊急連絡先を足した版（全科）。古い版も残すので、前に出した QR も読める。
+    D.forEach(function (f) {
+      add(f, api.BODY, "B28");
+      var cur = f, body = api.BODY, set = "B28";
+      if (hasBody(f)) { cur = mbmVersion(f); body = api.BODY_MBM; set = "MBM"; add(cur, body, set); }
+      var k = kakariVersion(cur); add(k, body, set);
+      var plan = PLAN[f.dept];
+      if (plan) {   // v1.0：科ごとの詳しい場所を足した版
+        var dv = detailVersion(k, plan), useMbm = plan.addSite || set === "MBM";
+        add(dv, useMbm ? api.BODY_MBM : body, useMbm ? "MBM" : set);
+        if (plan.next) {   // さらに次の版（歯科の乳歯の切り替え）
+          var nv = { id: nextVersion(dv.id), dept: dv.dept, title: dv.title, src: dv.src, questions: plan.next(dv.questions), redFlags: dv.redFlags };
+          add(nv, dv.body, dv.bodySet); dv = nv;
+        }
+        latest.push(dv);
+      } else latest.push(k);
+    });
+    latest = latest.map(function (f) {
+      var n = v13(f), site = n.questions.some(function (q) { return q.key === "site"; });
+      add(n, site ? api.BODY_MBM2 : f.body, site ? "MBM2" : f.bodySet); return n;
+    });
+    add(quickForm(latest[0]), api.BODY_MBM2, "MBM2"); api.QUICK = "Z1";
+    api.DETAIL = DETAIL; api.FOOT = FOOT; api.URO = URO; api.NECK = NECK;
+    api.DEPTS = latest.map(function (f) { return { id: f.id, dept: f.dept }; });
+    api.ABD = ABD;
+    api.MHLW_SOURCE = "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/iryou/kokusai/setsumei-ml.html";
+  }
+
+  var mod = { register: register };
+  if (typeof module === "object" && module.exports) module.exports = mod;
+  else if (root.MonshinForm) register(root.MonshinForm);
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+</script>
+<script>
+/* ---- i18n_core.js ---- */
+// 多言語の共通部品（患者さん用ページ・職員用ページの2言語の印刷・試験が使う）。
+// 訳の出どころは2つ：
+//   1. 厚労省の問診票の訳（i18n_mhlw.js。research/build_i18n.py が Excel から作る。手で直さない）
+//   2. この仕組みのために書き足した文の訳（i18n_ui.js。AI が訳した・まだ人が確かめていない）
+// どちらにも無いときは英語、それも無いときは日本語を出す。
+(function (root) {
+  // 質問の文の後ろに付けた（ ）の補足。資料の文と突き合わせるときは外し、訳では補足だけ別に訳す。
+  var SUFFIXES = ["（いくつでも）", "（わかれば）", "（あれば）", "（日付）", "（あてはまるもの）", "（あてはまるものをいくつでも）",
+    "（答えたくなければ空けたままで構いません）", "（年齢）", "（終わった方・年齢）"];
+
+  function norm(s) {   // 突き合わせ用：空白を消し、末尾の句点・疑問符を外す
+    return String(s).replace(/[\s　]/g, "").replace(/[。？?：:]+$/, "");
+  }
+  // 質問の文 → [資料と突き合わせる候補（補足を外したもの）, 補足]
+  function splitLabel(label) {
+    for (var i = 0; i < SUFFIXES.length; i++) {
+      var s = SUFFIXES[i];
+      if (label.slice(-s.length) === s) return { base: label.slice(0, -s.length), suffix: s };
+    }
+    return { base: label, suffix: "" };
+  }
+  function labelCandidates(label) {
+    var sp = splitLabel(label), c = [label];
+    if (sp.suffix) c.push(sp.base);
+    return c;
+  }
+
+  // 訳す。src＝資料の番号（"14" など）。見つからなければ null。
+  function make(MHLW, UI) {
+    function lookup(lang, src, ja) {
+      if (lang === "ja") return ja;
+      var m = MHLW && MHLW[lang], key = norm(ja);
+      if (m) {
+        if (m[src] && m[src][key]) return m[src][key];
+        if (m["*"] && m["*"][key]) return m["*"][key];
+      }
+      var u = UI && UI[lang];
+      if (u && u[ja]) return u[ja];
+      return null;
+    }
+    // 質問の文：資料の訳（補足を外したもの）＋補足の訳
+    function label(lang, src, ja) {
+      var whole = lookup(lang, src, ja);
+      if (whole) return whole;
+      var sp = splitLabel(ja);
+      if (sp.suffix) {
+        var b = lookup(lang, src, sp.base), s = lookup(lang, src, sp.suffix);
+        if (b) return b + (s ? " " + s : "");
+      }
+      return null;
+    }
+    // 質問：資料のもとの文（q.j）があればその訳を先に使う
+    function qlabel(lang, src, q) {
+      return (q.j && lookup(lang, src, q.j)) || label(lang, src, q.label);
+    }
+    // 出す文：その言語 → 英語 → 日本語 の順
+    function t(lang, src, ja, isLabel) {
+      var f = isLabel ? label : lookup;
+      return f(lang, src, ja) || (lang !== "en" && f("en", src, ja)) || ja;
+    }
+    function tq(lang, src, q) {
+      return qlabel(lang, src, q) || (lang !== "en" && qlabel("en", src, q)) || q.label;
+    }
+    // 1つの質問の選択肢の表示。「系統｜病名」は病名（「その他」は系統つき）。
+    // 資料の訳で2つの選択肢が同じ言葉になるとき（例：湿疹と発疹がどちらも同じ訳）は、英語を（ ）で添えて見分けられるようにする。
+    function options(lang, src, opts) {
+      function one(l, o) {
+        if (o.indexOf("｜") < 0) return t(l, src, o);
+        var g = o.split("｜"); return g[1] === "その他" ? t(l, src, g[0]) + ": " + t(l, src, g[1]) : t(l, src, g[1]);
+      }
+      var out = opts.map(function (o) { return one(lang, o); });
+      out = out.map(function (x, i) {
+        var dup = out.filter(function (y) { return y === x; }).length > 1;
+        if (!dup) return x;
+        var e = one("en", opts[i]);
+        return e && e !== x ? x + " (" + e + ")" : x + " (" + opts[i].split("｜").pop() + ")";
+      });
+      return out;
+    }
+    // 「右手（甲側）・親指」のような組み合わせの名前は、そのままの訳が無ければ「・」で分けて訳す
+    function part(lang, src, ja) {
+      var whole = lookup(lang, src, ja);
+      if (whole || ja.indexOf("・") < 0) return whole || t(lang, src, ja);
+      var i = ja.indexOf("・"), a = ja.slice(0, i), b = ja.slice(i + 1);
+      if (lookup(lang, src, a) && lookup(lang, src, b)) return lookup(lang, src, a) + " – " + lookup(lang, src, b);
+      if (lookup("en", src, ja)) return lookup("en", src, ja);
+      return lookup("en", src, a) && lookup("en", src, b) ? lookup("en", src, a) + " – " + lookup("en", src, b) : ja;
+    }
+    // 1つの答えを、その言語で出す（患者さんの確認画面と、職員の2言語の印刷で同じ言葉にする）。bodySummary＝MonshinBody.summary
+    function value(lang, src, form, q, v, bodySummary) {
+      if (v === null || v === undefined || v === "") return "";
+      var u = function (s) { return t(lang, "*", s); };
+      switch (q.type) {
+        case "single": return options(lang, src, q.options)[v];
+        case "multi": var so = options(lang, src, q.options); return v.map(function (i) { return so[i]; }).join(", ");
+        case "body": return bodySummary((q.names || form.body).map(function (n) { return part(lang, src, n); }), v,
+          { chosen: "", sep: ", ", whole: u("全身"), strongHead: u("特にひどい："), strongMark: " (" + u("特にひどい") + ")" }, false).trim();
+        case "number": return v === "unk" ? u("不明") : v + (q.unit ? " " + t(lang, src, q.unit) : "");
+        case "scale": return v + " / " + q.max;
+        default: return String(v);
+      }
+    }
+    return { lookup: lookup, label: label, qlabel: qlabel, t: t, tq: tq, options: options, part: part, value: value };
+  }
+
+  var LANGS = [
+    { code: "ja", name: "日本語" }, { code: "en", name: "English" }, { code: "zh", name: "中文" }, { code: "ko", name: "한국어" },
+    { code: "pt", name: "Português" }, { code: "es", name: "Español" }, { code: "uk", name: "Українська" }, { code: "hi", name: "हिन्दी" },
+    { code: "id", name: "Bahasa Indonesia" }, { code: "ne", name: "नेपाली" }, { code: "tl", name: "Tagalog" }, { code: "th", name: "ไทย" },
+    { code: "vi", name: "Tiếng Việt" }, { code: "ar", name: "العربية", dir: "rtl" }
+  ];
+
+  var api = { norm: norm, splitLabel: splitLabel, labelCandidates: labelCandidates, make: make, LANGS: LANGS, SUFFIXES: SUFFIXES };
+  if (typeof module === "object" && module.exports) module.exports = api;
+  root.MonshinI18n = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+</script>
+<script>
+/* ---- config.js ---- */
+// 医療機関ごとの決まり。アドレスの # の後ろに入れて渡す（待合の掲示の QR で作る）。答えや個人の情報は入れない。
+//   c=8z  … 診察券番号は8けた。足りない分は頭に0を付けてそろえる（診察券に書かれていない0）
+//   c=6-8 … 6〜8けた。0は付けない
+//   c=8   … ちょうど8けた。0は付けない
+//   末尾の a … 英字も使う（既定は数字だけ）。例 c=8za
+(function (root) {
+  // 1つの医療機関だけで使うときは、ここを直してビルドすれば # に付けなくてもよい（例 "8z"）
+  var DEFAULT_CARD = "";
+  function parseCard(s) {
+    var m = /^(\d{1,2})(?:-(\d{1,2}))?(z?)(a?)$/.exec(s || "");
+    if (!m) return null;
+    var min = +m[1], max = m[2] ? +m[2] : min;
+    if (min < 1 || max < min || max > 16 || (m[3] && m[2])) return null;   // 0 でそろえるのは「ちょうど何けた」の時だけ
+    return { code: s, min: min, max: max, pad: !!m[3], alpha: !!m[4] };
+  }
+  function hashCode(hash) { return (/(?:^#|&)c=([0-9az-]{1,8})(?:&|$)/.exec(hash || "") || [])[1] || ""; }
+  function fromHash(hash) { return parseCard(hashCode(hash)) || parseCard(DEFAULT_CARD); }
+  // 打たれた番号を整える。返り値 { value, error, padded }（value は QR に入れる番号）。error は訳す前の日本語
+  function applyCard(rule, raw) {
+    var s = String(raw || ""); if (s.normalize) s = s.normalize("NFKC");
+    s = s.trim();
+    if (!s || !rule) return { value: s || null, error: null, padded: false };
+    var t = s.toUpperCase().replace(/[\s\-‐−ー]/g, "");
+    if (!(rule.alpha ? /^[A-Z0-9]+$/ : /^[0-9]+$/).test(t)) return { value: s, error: rule.alpha ? ERR.alnum : ERR.digit, padded: false };
+    if (t.length > rule.max) return { value: s, error: ERR.long, padded: false };
+    if (t.length < rule.min && !rule.pad) return { value: s, error: ERR.short, padded: false };
+    var p = t; while (p.length < rule.min) p = "0" + p;
+    return { value: p, error: null, padded: p !== t };
+  }
+  var ERR = { alnum: "英字と数字だけで入れてください。", digit: "数字だけで入れてください。", long: "けたが多いようです。", short: "けたが足りないようです。" };
+  var api = { DEFAULT_CARD: DEFAULT_CARD, parseCard: parseCard, hashCode: hashCode, fromHash: fromHash, applyCard: applyCard, ERR: ERR };
+  if (typeof module === "object" && module.exports) module.exports = api;
+  root.MonshinConfig = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+</script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  $("url").value = location.href.replace(/poster\.html.*$/, "patient.html");
+  // 試験用サーバー（tools/serve_lan.py）から ?lan=192.168.x.x 付きで開いたときは、スマホから届くアドレスにする
+  var lan = (/[?&]lan=([0-9.]+)/.exec(location.search) || [])[1];
+  if (lan) {
+    var base = location.protocol + "//" + lan + (location.port ? ":" + location.port : "") + "/";
+    $("url").value = base + "patient.html";
+    var sq = qrcode(0, "M"); sq.addData(base + "staff.html#cam", "Byte"); sq.make();
+    $("lanqr").innerHTML = sq.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    $("lanurl").textContent = base + "staff.html#cam";
+    $("lanbox").hidden = false;
+  }
+  MonshinForm.DEPTS.concat([{ id: MonshinForm.QUICK, dept: MonshinForm.FORMS[MonshinForm.QUICK].dept }]).forEach(function (d) {
+    var o = document.createElement("option"); o.value = d.id; o.textContent = d.dept; $("dept").appendChild(o);
+  });
+  $("dept").onchange = make;
+  MonshinI18n.LANGS.forEach(function (x) {   // 患者さんが開いたときの最初の言語（あとで画面の上で変えられる）
+    var o = document.createElement("option"); o.value = x.code; o.textContent = x.name; $("plang").appendChild(o);
+  });
+  $("plang").onchange = make;
+  function make() {
+    var id = $("dept").value, lg = $("plang").value, parts = [];
+    if (id) parts.push("f=" + id);
+    if (lg && lg !== "ja") parts.push("l=" + lg);
+    var cmin = $("cmin").value, cmax = $("cmax").value, code = cmin ? cmin + (cmax && cmax !== cmin ? "-" + cmax : "") + ($("cpad").checked ? "z" : "") + ($("calpha").checked ? "a" : "") : "";
+    var bad = code && !MonshinConfig.parseCard(code);
+    if (code && !bad) parts.push("c=" + code);
+    var u = $("url").value.trim().replace(/#.*$/, "") + (parts.length ? "#" + parts.join("&") : "");
+    $("ph").textContent = (id ? MonshinForm.FORMS[id].dept + "の" : "") + "問診票はスマホで";
+    $("warn").textContent = bad ? "※ けたの決まりが正しくありません（0 でそろえるのは「ちょうど何けた」の時だけ。1〜16けた）。" : /^https:\/\//.test(u) ? "" : "※ https:// で始まる場所でないと、スマホによっては開けなかったり警告が出たりします。";
+    var qr = qrcode(0, "M"); qr.addData(u, "Byte"); qr.make();
+    $("qr").innerHTML = qr.createSvgTag({ cellSize: 8, margin: 4, scalable: true });
+    $("b-png").onclick = function () {
+      var n = qr.getModuleCount(), c = document.createElement("canvas"), z = 12, g = c.getContext("2d"); c.width = c.height = (n + 8) * z;
+      g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#000";
+      for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) if (qr.isDark(y, x)) g.fillRect((x + 4) * z, (y + 4) * z, z, z);
+      var a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = "問診票のQR.png"; document.body.appendChild(a); a.click(); a.remove();
+    };
+  }
+  ["cmin", "cmax", "cpad", "calpha"].forEach(function (k) { $(k).oninput = make; });
+  $("b-make").onclick = make; $("b-print").onclick = function () { make(); window.print(); };
+  make();
+})();
+</script>
+</body>
+</html>
